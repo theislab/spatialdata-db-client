@@ -4,7 +4,7 @@ spatialdata-db is a public collection of spatial omics datasets in one format. S
 
 The collection is made for people who develop methods, train models or compare studies. In the original repositories, each study has its own file formats and names. Here you can filter all studies with the same terms and load them with the same code.
 
-The numbers on this page are from the catalog release of 2026-11-26, which has 16,564 datasets from 1,754 studies and 24 technologies. The datasets have 10.91 TB in total (1 TB is 10^12 bytes).
+The numbers on this page are from the catalog release of 2026-11-26, which has 16,564 datasets from 1,754 studies and 23 technologies. The datasets have 10.91 TB in total (1 TB is 10^12 bytes).
 
 :::{note}
 Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work, and the loading examples on this page will work again when downloads resume.
@@ -16,19 +16,19 @@ A dataset is one measured sample, for example a tissue section or a small region
 
 ```{image} ../_static/data-overview/technologies-light.svg
 :class: only-light
-:alt: Number of datasets and size in terabytes for 13 technologies and 11 others. Visium has the most datasets (5,051), and Xenium the largest size (5.50 TB).
+:alt: Number of datasets and size in terabytes for 13 technologies and 10 others. Visium has the most datasets (5,051), and Xenium the largest size (5.50 TB).
 ```
 
 ```{image} ../_static/data-overview/technologies-dark.svg
 :class: only-dark
-:alt: Number of datasets and size in terabytes for 13 technologies and 11 others. Visium has the most datasets (5,051), and Xenium the largest size (5.50 TB).
+:alt: Number of datasets and size in terabytes for 13 technologies and 10 others. Visium has the most datasets (5,051), and Xenium the largest size (5.50 TB).
 ```
 
 The technologies differ in what they measure and in what one measurement covers. {doc}`assays` describes some of them, and these are the main groups:
 
 - Sequencing on a grid: Visium, Visium HD, Spatial Transcriptomics and Stereo-seq read RNA at spots or small squares (bins) on a surface under the tissue.
 - Imaging of RNA: Xenium, MERSCOPE, MERFISH and CosMx locate single RNA molecules, mostly for a chosen set of genes.
-- Imaging of proteins: MIBI-TOF, imaging mass cytometry and PhenoCycler-Fusion measure a set of proteins with labelled antibodies.
+- Imaging of proteins: MIBI-TOF, imaging mass cytometry and PhenoCycler measure a set of proteins with labelled antibodies.
 - Mass spectrometry imaging: MALDI and DESI measure molecules such as metabolites in each pixel.
 
 By measured molecule, 9,843 datasets have RNA, 5,426 have proteins, 1,297 have metabolites and 119 have epigenomic marks, which are chemical changes on DNA or its packaging. A total of 121 datasets have two of them and are counted twice.

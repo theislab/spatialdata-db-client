@@ -77,8 +77,7 @@ def catalog_stats(df: pd.DataFrame, generated_at: str | None = None) -> dict[str
             if f"example_{tok}" in stats:
                 line += f" Example: {stats[f'example_{tok}']}"
             stats[f"line_{tok}"] = line
-    # The website's "Technology" facet counts the `assay` column, so count the same thing here.
-    n_tech = int(df["assay" if "assay" in df else "technology"].nunique())
+    n_tech = int(df["technology"].nunique())  # as on the website: PhenoCycler and PhenoCycler-Fusion are one
     subject = f"The catalog of {generated_at[:10]}" if generated_at else "The catalog"
     tech = f"{n_tech} technolog" + ("y" if n_tech == 1 else "ies")
     stats["catalog_line"] = f"{subject} holds {_datasets(len(df))} from {tech}."

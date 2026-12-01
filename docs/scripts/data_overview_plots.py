@@ -37,7 +37,7 @@ def bars(ax, s: pd.Series, title: str, fmt: str, grey: tuple[str, ...] = (), col
 def elements(m: pd.DataFrame, tech: pd.Series, names: list[str]) -> tuple[pd.DataFrame, pd.Series]:
     """Share of datasets (%) per technology and element, and the number of datasets that list their elements."""
     has = m.sdata_repr.notna()
-    group = tech.where(tech.isin(names), "11 others")[has]
+    group = tech.where(tech.isin(names), "10 others")[has]
     table = pd.DataFrame({k: m.sdata_repr[has].str.contains(f"── {k}\n", regex=False).astype(float) for k in KINDS})
     return (table.groupby(group).mean() * 100).loc[names], group.value_counts()
 
@@ -51,11 +51,12 @@ def main() -> None:
         "spatial transcriptomics": "Spatial Transcriptomics",
         "Imaging Mass Cytometry": "Imaging mass cytometry",
     }
+    short["PhenoCycler-Fusion"] = "PhenoCycler"
     tech = m.assay.astype(str).replace(short)
-    n = rows(tech.value_counts(), 13, "11 others")
+    n = rows(tech.value_counts(), 13, "10 others")
     tb = (m.groupby(tech).size_bytes.sum() / 1e12).astype(float)
     tb = pd.Series({k: tb[k] if k in tb else tb.drop([i for i in n.index if i in tb]).sum() for k in n.index})
-    assert n.sum() == len(m) and abs(tb.sum() - m.size_bytes.sum() / 1e12) < 1e-6 and tech.nunique() == 24
+    assert n.sum() == len(m) and abs(tb.sum() - m.size_bytes.sum() / 1e12) < 1e-6 and tech.nunique() == m.technology.nunique() == 23
     organ = m.tissue_organ.astype(object).where(m.tissue_organ.notna(), "not in the catalog").astype(str).replace({"skin of body": "skin"}).value_counts()
     known = rows(organ.drop("not in the catalog"), 11, "other organs")
     known["not in the catalog"] = organ["not in the catalog"]
@@ -71,8 +72,8 @@ def main() -> None:
         plt.rcParams.update({k: text for k in ("text.color", "axes.labelcolor", "axes.edgecolor", "xtick.color", "ytick.color")})
         blue = BLUE if theme == "light" else "#56B4E9"
         fig, (a, b) = plt.subplots(1, 2, figsize=(160 * MM, 68 * MM), sharey=True, layout="constrained")
-        bars(a, n, "Number of datasets", ",.0f", ("11 others",), blue, muted)
-        bars(b, tb, "Size (TB)", ".2f", ("11 others",), blue, muted)
+        bars(a, n, "Number of datasets", ",.0f", ("10 others",), blue, muted)
+        bars(b, tb, "Size (TB)", ".2f", ("10 others",), blue, muted)
         fig.savefig(OUT / f"technologies-{theme}.svg")
         fig, (a, b) = plt.subplots(1, 2, figsize=(160 * MM, 62 * MM), layout="constrained")
         bars(a, known, "Number of datasets", ",.0f", ("other organs", "not in the catalog"), blue, muted)
