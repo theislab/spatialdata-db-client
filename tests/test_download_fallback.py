@@ -30,6 +30,7 @@ def test_fallback_resolves_latest_with_warning(monkeypatch, tmp_path):
         return stem + "0002", "s3://b/latest.zarr"
 
     monkeypatch.setattr(m, "_latest_for_stem", _latest_for)
+    monkeypatch.setattr(m, "_lister", lambda url: lambda: 5)  # the size isn't known: it is listed
     captured = {}
     monkeypatch.setattr(
         m,

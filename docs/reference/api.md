@@ -16,6 +16,7 @@
    sddb.CohortDriftError
    sddb.CatalogChangedError
    sddb.CatalogUnavailableError
+   sddb.LargeFetchError
    sddb.ManifestVersionMismatch
    sddb.open_sdata
    sddb.resolve
