@@ -47,7 +47,7 @@ Most datasets are from human (12,378) or mouse (3,743) tissue, and 30 further or
 :alt: Left, number of datasets per organ, with brain (4,425) and breast (2,453) first. Right, size by the year in which the source made the data public, from 0.40 TB in 2022 to 5.09 TB in 2026 until November.
 ```
 
-The sources are GEO (6,237), the BioImage Archive (4,341), Zenodo (1,236), data that we identify by the DOI of a publication or deposit (1,052), and 15 other sources with 3,693 datasets together. Five datasets have no source in the catalog. The same tissue section can occur in more than one dataset, for example when it was measured twice or deposited again. The catalog marks the cases we know in `same_section_group`, and that list isn't complete. The [statistics page](https://www.spatialdata-db.com/stats/) has more charts.
+The sources are GEO (6,237), the BioImage Archive (4,341), Zenodo (1,236), data that we identify by the DOI of a publication or deposit (1,052), and 15 other sources with 3,693 datasets together. Five datasets have no source in the catalog. The same tissue section can occur in more than one dataset, for example when it was measured twice or deposited again. The catalog marks the cases we know in `same_section_group`, and that list isn't complete. The [statistics page]({{ site_url }}/stats/) has more charts.
 
 ## What a dataset looks like
 
