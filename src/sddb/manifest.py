@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 import threading
+import time
 import warnings
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -237,12 +238,18 @@ def _fetch_all(
     lock = threading.Lock()
     by_uid: dict[str, ManifestEntry] = {}
 
-    def save() -> None:
+    last = [0.0, 0.0]  # when the manifest was written, and how long that took
+
+    def save(now: bool = True) -> None:
+        start = time.monotonic()
+        if not now and start - last[0] < 20 * last[1]:  # a large manifest is not rewritten for every store
+            return
         ours = {u for u, _ in pairs}
         others = [e for e in (Manifest.read(mpath).entries if mpath.exists() else []) if e.uid not in ours]
         pending = [by_uid.get(u) or prev.get(u) for u, _ in pairs]  # not reached yet: what the last run recorded
         manifest.entries = [*others, *(e for e in pending if e is not None)]
         manifest.write(mpath)
+        last[:] = [time.monotonic(), time.monotonic() - start]
 
     def sha_of(uid: str) -> str | None:
         e = prev.get(uid)
@@ -274,14 +281,16 @@ def _fetch_all(
             entry = ManifestEntry(uid, url, str(final), None, "failed", None, f"{type(err).__name__}: {err}")
         with lock:
             by_uid[uid] = entry
-            save()
+            save(now=False)
             if uid in todo and entry.status == "complete":
                 bar.update(sizes.get(uid, 0))
 
-    with _progress(len(todo), sum(sizes.get(u, 0) for u in todo)) as bar:
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            list(pool.map(lambda p: fetch(*p), pairs))
-    save()
+    try:
+        with _progress(len(todo), sum(sizes.get(u, 0) for u in todo)) as bar:
+            with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+                list(pool.map(lambda p: fetch(*p), pairs))
+    finally:
+        save()
     manifest.entries = [by_uid[u] for u, _ in pairs]
     return manifest
 

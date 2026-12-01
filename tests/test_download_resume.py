@@ -7,6 +7,8 @@ import hashlib
 import json
 import multiprocessing as mp
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -360,7 +362,9 @@ def test_a_dead_process_copy_is_taken_over(bucket, tmp_path):
     dead = subprocess.Popen([sys.executable, "-c", ""])
     dead.wait()
     host = _fetch._owned(tmp_path / "u0.zarr").name.split(".part-")[1].split("-")[0]
-    (tmp_path / "u0.zarr.part").rename(tmp_path / f"u0.zarr.part-{host}-{dead.pid}-1")
+    left = (tmp_path / "u0.zarr.part").rename(tmp_path / f"u0.zarr.part-{host}-{dead.pid}-1")
+    (left / _fetch._MARK).touch()
+    os.utime(left / _fetch._MARK, (time.time() - 10_000,) * 2)
     _, got = fetch(bucket, ["u0"], tmp_path)
     assert first
     assert not set(got) & set(first)
@@ -404,3 +408,117 @@ def test_parallel_threads_share_a_cohort(bucket, tmp_path):
     out = m._fetch_all([(u, bucket.urls[u]) for u in bucket.urls], tmp_path, None, 4)
     assert {e.status for e in out.entries} == {"complete"}
     assert all(same(bucket, u, tmp_path) for u in bucket.urls)
+
+
+# a repair of a finished store
+
+
+def test_a_killed_repair_leaves_no_half_file_and_heals(bucket, tmp_path):
+    fetch(bucket, ["u0"], tmp_path)
+    (tmp_path / "u0.zarr/tables/t/2").unlink()
+    bucket.cls.errors["b/u0.zarr/tables/t/2"] = [Kill()]
+    with pytest.raises(Kill):
+        fetch(bucket, ["u0"], tmp_path)
+    assert not (tmp_path / "u0.zarr/tables/t/2").exists()  # a reader never sees "half"
+    out, _ = fetch(bucket, ["u0"], tmp_path)
+    assert out.entries[0].status == "complete", out.entries[0].error
+    assert same(bucket, "u0", tmp_path)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".sddb", "manifest.json", "u0.zarr"]
+
+
+_REPAIR = """
+import os, signal, sys
+from pathlib import Path
+import fsspec
+from fsspec.implementations.local import LocalFileSystem
+from sddb import manifest as m
+def get_file(self, rpath, lpath, **k):
+    Path(lpath).write_bytes(b"half")
+    os.kill(os.getpid(), signal.SIGKILL)
+LocalFileSystem.get_file = get_file
+m._fetch_all([("u0", sys.argv[1])], Path(sys.argv[2]), None, 1)
+"""
+
+
+def test_sigkill_in_the_middle_of_a_repair_heals(tmp_path):
+    src, dst = tmp_path / "src.zarr", tmp_path / "out"
+    for i in range(4):
+        (src / "t").mkdir(parents=True, exist_ok=True)
+        (src / "t" / str(i)).write_bytes(b"abc" * (i + 9))
+    m._fetch_all([("u0", str(src))], dst, None, 1)
+    (dst / "u0.zarr/t/2").unlink()
+    run = subprocess.run([sys.executable, "-c", _REPAIR, str(src), str(dst)], check=False)
+    assert run.returncode == -signal.SIGKILL
+    assert not (dst / "u0.zarr/t/2").exists()
+    out = m._fetch_all([("u0", str(src))], dst, None, 1)
+    assert out.entries[0].status == "complete", out.entries[0].error
+    assert _fetch.on_disk(dst / "u0.zarr") == _fetch.on_disk(src)
+
+
+# who owns a .part
+
+
+def _busy(tmp_path, pid, age, host=None):
+    host = host or _fetch._owned(tmp_path / "u0.zarr").name.split(".part-")[1].split("-")[0]
+    busy = tmp_path / f"u0.zarr.part-{host}-{pid}-1"
+    (busy / "tables").mkdir(parents=True)
+    (busy / "tables" / "x").write_text("theirs")
+    (busy / _fetch._MARK).touch()
+    os.utime(busy / _fetch._MARK, (time.time() - age,) * 2)
+    return busy
+
+
+def test_a_live_owner_in_another_pid_namespace_is_left_alone(bucket, tmp_path):
+    dead = subprocess.Popen([sys.executable, "-c", ""])
+    dead.wait()  # same host, a pid nobody here can see: gone, or in another namespace; its heartbeat is fresh
+    busy = _busy(tmp_path, dead.pid, age=5)
+    fetch(bucket, ["u0"], tmp_path)
+    assert (busy / "tables" / "x").read_text() == "theirs"
+    assert same(bucket, "u0", tmp_path)
+
+
+def test_a_live_owner_that_is_visible_is_left_alone_even_without_heartbeat(bucket, tmp_path):
+    busy = _busy(tmp_path, os.getppid(), age=10_000)
+    fetch(bucket, ["u0"], tmp_path)
+    assert (busy / "tables" / "x").read_text() == "theirs"
+
+
+@pytest.mark.parametrize("skew", [-5000, 5000])
+@pytest.mark.parametrize(("age", "taken"), [(10, False), (10_000, True)])
+def test_staleness_uses_the_file_servers_clock(bucket, tmp_path, monkeypatch, skew, age, taken):
+    other = _busy(tmp_path, 1, age, host="elsewhere")
+    real = time.time
+    monkeypatch.setattr("time.time", lambda: real() + skew)  # this host's clock is wrong, the server's is not
+    fetch(bucket, ["u0"], tmp_path)
+    assert other.exists() is not taken
+
+
+def test_the_longer_of_two_partial_copies_is_kept(bucket, tmp_path, monkeypatch):
+    part = tmp_path / "u0.zarr.part"
+
+    def copy(url, dest):
+        _fetch.begin(dest, url, {})
+        (dest / "x").write_bytes(b"1" * size)
+        if size == 10:  # meanwhile another process left a longer one
+            part.mkdir()
+            (part / "x").write_bytes(b"1" * 100)
+        raise OSError("503")
+
+    monkeypatch.setattr(m, "_copy_store", copy)
+    size = 10
+    fetch(bucket, ["u0"], tmp_path)
+    assert (part / "x").stat().st_size == 100
+    shutil.rmtree(part)
+    size = 200
+
+    def longer(url, dest):
+        _fetch.begin(dest, url, {})
+        (dest / "x").write_bytes(b"1" * 200)
+        part.mkdir()
+        (part / "x").write_bytes(b"1" * 100)
+        raise OSError("503")
+
+    monkeypatch.setattr(m, "_copy_store", longer)
+    fetch(bucket, ["u0"], tmp_path)
+    assert (part / "x").stat().st_size == 200
+    assert not list(tmp_path.glob("*.part-*"))

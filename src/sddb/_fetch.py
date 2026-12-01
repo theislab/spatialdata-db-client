@@ -8,6 +8,7 @@ While it runs, the folder is called ``<name>.part-<host>-<pid>-<thread>``, so tw
 from __future__ import annotations
 
 import errno
+import glob
 import hashlib
 import json
 import os
@@ -149,15 +150,38 @@ def read_json(path: Path) -> Any:
 # ---- the .part folder and who owns it
 
 
+def _host() -> str:
+    return re.sub(r"[^A-Za-z0-9.]", "_", socket.gethostname())
+
+
 def _owned(final: Path) -> Path:
-    host = re.sub(r"[^A-Za-z0-9.]", "_", socket.gethostname())
-    return final.with_name(f"{final.name}.part-{host}-{os.getpid()}-{threading.get_ident()}")
+    return final.with_name(f"{final.name}.part-{_host()}-{os.getpid()}-{threading.get_ident()}")
 
 
-def _abandoned(part: Path, final: Path) -> bool:
+def server_time(folder: Path) -> float:
+    """Now, by the clock that stamps the files in ``folder``: this host's clock may be off."""
+    fd, probe = tempfile.mkstemp(prefix=".sddb-clock.", dir=folder)
+    try:
+        return os.fstat(fd).st_mtime
+    finally:
+        os.close(fd)
+        Path(probe).unlink(missing_ok=True)
+
+
+def _abandoned(part: Path, final: Path, now: float) -> bool:
+    """Whether the owner of ``part`` is gone: no heartbeat for 15 minutes, and no process with its pid on this host.
+
+    A pid that can't be seen proves nothing (the owner may run in another pid namespace), so the heartbeat decides.
+    """
     host, _, rest = part.name.removeprefix(f"{final.name}.part-").partition("-")
     pid = rest.partition("-")[0]
-    if pid.isdigit() and host == _owned(final).name.removeprefix(f"{final.name}.part-").partition("-")[0]:
+    try:
+        mark = part / _MARK
+        if now - (mark if mark.exists() else part).stat().st_mtime <= _STALE:
+            return False
+    except OSError:
+        return False
+    if pid.isdigit() and host == _host():
         try:
             os.kill(int(pid), 0)
         except ProcessLookupError:
@@ -165,11 +189,7 @@ def _abandoned(part: Path, final: Path) -> bool:
         except PermissionError:
             pass
         return False
-    try:
-        mark = part / _MARK
-        return time.time() - (mark if mark.exists() else part).stat().st_mtime > _STALE
-    except OSError:
-        return False
+    return True
 
 
 @contextmanager
@@ -180,7 +200,9 @@ def part_folder(final: Path) -> Iterator[Path]:
     """
     final.parent.mkdir(parents=True, exist_ok=True)
     mine, free = _owned(final), final.with_name(f"{final.name}.part")
-    old = [p for p in sorted(final.parent.glob(f"{final.name}.part-*")) if p != mine and _abandoned(p, final)]
+    others = [p for p in sorted(final.parent.glob(f"{glob.escape(final.name)}.part-*")) if p != mine]
+    now = server_time(final.parent) if others else 0.0
+    old = [p for p in others if _abandoned(p, final, now)]
     for candidate in (free, *old):
         try:
             os.rename(candidate, mine)  # atomic: only one process gets it
@@ -197,17 +219,30 @@ def part_folder(final: Path) -> Iterator[Path]:
     except BaseException:
         stop.set()
         beat.join()
-        try:
-            if not any(p.name != _MARK for p in mine.iterdir()):
-                shutil.rmtree(mine)  # nothing was fetched: nothing to go on with
-            else:
-                os.rename(mine, free)
-        except OSError:  # another process left one meanwhile
-            shutil.rmtree(mine, ignore_errors=True)
+        _give_back(mine, free)
         raise
     finally:
         stop.set()
         beat.join()
+
+
+def _give_back(mine: Path, free: Path) -> None:
+    """Leave the interrupted copy ``mine`` as ``free``; if another process left one meanwhile, keep the larger."""
+    try:
+        size = sum(on_disk(mine).values()) if any(p.name not in (_MARK, _SOURCE) for p in mine.iterdir()) else 0
+        if size == 0:
+            shutil.rmtree(mine)  # nothing was fetched: nothing to go on with
+        elif not free.exists():
+            os.rename(mine, free)
+        elif size > sum(on_disk(free).values()):
+            aside = free.with_name(f"{mine.name}.old")
+            os.rename(free, aside)
+            os.rename(mine, free)
+            shutil.rmtree(aside, ignore_errors=True)
+        else:
+            shutil.rmtree(mine, ignore_errors=True)
+    except OSError:
+        shutil.rmtree(mine, ignore_errors=True)  # lost the race for ``free``
 
 
 def _beat(part: Path, stop: threading.Event) -> None:
@@ -324,7 +359,14 @@ def repair(
     if lacking:
         if fs is None:
             fs, root = fsspec.core.url_to_fs(url, **options(url))
-        get_files(fs, str(root).rstrip("/"), {r: files[r] for r in lacking}, final)
+        missing: Listing = {r: files[r] for r in lacking}
+        with part_folder(final) as part:  # never into the store itself: a kill would leave half a file there
+            begin(part, url, missing)
+            get_files(fs, str(root).rstrip("/"), missing, part)
+            for r in lacking:
+                (final / r).parent.mkdir(parents=True, exist_ok=True)
+                os.replace(part / r, final / r)
+            shutil.rmtree(part, ignore_errors=True)
     mine = {r: (final / r).stat().st_size for r in files}
     if lacking or record(final) is None:
         _record(final, url, mine, files)
