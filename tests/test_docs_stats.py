@@ -111,8 +111,8 @@ def test_catalog_line_with_and_without_date():
     assert cs.catalog_stats(_df())["catalog_line"] == "The catalog holds 4 datasets from 3 technologies."
     dated = cs.catalog_stats(_df(), "2026-10-28T09:00:00")["catalog_line"]
     assert dated == "The catalog of 2026-10-28 holds 4 datasets from 3 technologies."
-    one = cs.catalog_stats(_df().assign(assay="Visium Spatial Gene Expression"))["catalog_line"]
-    assert one == "The catalog holds 4 datasets from 1 technology."  # counts `assay`, like the website
+    one = cs.catalog_stats(_df().assign(technology="10x_visium"))["catalog_line"]
+    assert one == "The catalog holds 4 datasets from 1 technology."  # counts `technology`, like the website
     assert cs.with_defaults({})["catalog_line"] == ""
 
 
