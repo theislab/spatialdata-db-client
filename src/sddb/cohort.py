@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import shutil
 import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -75,21 +73,15 @@ def summary(df: pd.DataFrame) -> dict[str, Any]:
 
 def _cached_store(uid: str, url: str, root: Path) -> Path:
     """``root/<uid>.zarr``, copied once via a ``.part`` dir renamed on success, so a present store is complete."""
+    from sddb import _fetch
     from sddb.manifest import _copy_store
 
     final = root / f"{uid}.zarr"
     if final.is_dir():
         return final
-    root.mkdir(parents=True, exist_ok=True)
-    part = root / f"{uid}.zarr.part-{os.getpid()}-{threading.get_ident()}"
-    shutil.rmtree(part, ignore_errors=True)
-    try:
+    with _fetch.part_folder(final) as part:
         _copy_store(url, part)
-        part.rename(final)
-    except OSError:
-        shutil.rmtree(part, ignore_errors=True)
-        if not final.is_dir():  # a concurrent caller finishing first is fine; anything else is an error
-            raise
+        _fetch.install(part, final, url, replace=False)
     return final
 
 

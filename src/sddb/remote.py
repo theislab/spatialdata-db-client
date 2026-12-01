@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import shutil
-import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import fsspec
 import zarr
 
+from sddb import _fetch
 from sddb._cache import cache_dir as _cache_dir
 
 if TYPE_CHECKING:
@@ -61,6 +59,7 @@ def open_sdata(
     lazy: bool = True,
     elements: list[str] | None = None,
     cache_dir: str | Path | None = None,
+    uid: str | None = None,
 ) -> SpatialData:
     """Open a SpatialData zarr from a URL or local path, anonymously.
 
@@ -78,6 +77,10 @@ def open_sdata(
         opens the whole store. Requires ``lazy=False``.
     cache_dir
         Cache directory override (only used when ``lazy=False``).
+    uid
+        The dataset's full uid. The store is then cached under it, as :meth:`Dataset.to_sdata` does, and opened
+        from there without any request. Without it, the copy belongs to ``zarr_url``, and each open lists the store
+        and copies it again only if a file's size or etag changed.
 
     Returns
     -------
@@ -109,7 +112,10 @@ def open_sdata(
         )
     try:
         if not lazy:
-            local = _copy_to_cache(zarr_url, _cache_dir(cache_dir))
+            if uid is not None:
+                local = _cached_by_uid(uid, zarr_url, _cache_dir(cache_dir) / "stores")
+            else:
+                local = _copy_to_cache(zarr_url, _cache_dir(cache_dir))
             return read_zarr(local)
         return read_zarr(Path(zarr_url))
     except FileNotFoundError:
@@ -141,13 +147,34 @@ def _copy_meta(fs: Any, src_dir: str, dest_dir: Path, names: tuple[str, ...]) ->
             fs.get(f"{src_dir}/{name}", str(dest_dir / name))
 
 
+def _cached_by_uid(uid: str, zarr_url: str, root: Path) -> Path:
+    from sddb.cohort import _cached_store
+
+    return _cached_store(uid, zarr_url, root)
+
+
 def _copy_to_cache(zarr_url: str, dest_root: Path) -> Path:
-    """Copy a (remote or local) store to ``dest_root/<basename>.zarr`` and return the path."""
-    dest = dest_root / f"{_store_stem(zarr_url)}.zarr"
+    """The copy of a (remote or local) store in ``dest_root``, made again only if the store's listing changed."""
+    from sddb.manifest import _copy_store
+
     fs, root = _open_fs(zarr_url)
-    dest.mkdir(parents=True, exist_ok=True)
-    fs.get(root + "/", str(dest) + "/", recursive=True)
-    return dest
+    files = _fetch.listing(fs, root)
+    stem = _store_stem(zarr_url)
+    final = dest_root / f"{stem}.zarr"
+    known = _fetch.record(final)
+    if final.exists() and (known or {}).get("url") != zarr_url:  # another store with this name, or an older client's
+        if known is None and not _fetch._lacking(files, have := _fetch.on_disk(final)) and have.keys() == files.keys():
+            return final
+        final = (
+            dest_root / f"{stem}__{hashlib.sha1(zarr_url.encode()).hexdigest()[:12]}.zarr"
+        )  # cache key, not security
+        known = _fetch.record(final)
+    if known is not None and known["files"] == files:
+        return final
+    with _fetch.part_folder(final) as part:
+        _copy_store(zarr_url, part)
+        _fetch.install(part, final, zarr_url)
+    return final
 
 
 def _prune_consolidated(dest: Path, kept: set[str]) -> None:
@@ -211,31 +238,28 @@ def _localize_to_cache(zarr_url: str, elements: list[str], dest_root: Path, dest
             raise ValueError(f"element path must be 'kind/name', got {rel!r}")
         kinds.setdefault(kind, []).append((name, rel))
 
-    dest_root.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix=f"{stem}.partial-", dir=dest_root))
-    try:
+    files: dict[str, list[Any]] = {}
+    for kind, members in kinds.items():
+        for name, rel in members:
+            srcdir = f"{root}/{kind}/{name}"
+            if not fs.exists(srcdir):
+                listed = (str(p).rstrip("/").rsplit("/", 1)[-1] for p in fs.ls(f"{root}/{kind}", detail=False))
+                present = sorted(
+                    n for n in listed if not n.startswith(".") and not n.endswith((".json", ".zattrs", ".zgroup"))
+                )
+                raise FileNotFoundError(f"element {rel!r} not in store {zarr_url!r}; {kind} present: {present}")
+            files |= {f"{rel}/{f}": info for f, info in _fetch.listing(fs, srcdir).items()}
+    with _fetch.part_folder(dest) as tmp:
+        _fetch.begin(tmp, zarr_url, files)
         _copy_meta(fs, root, tmp, ("zarr.json", ".zattrs", ".zgroup", ".zmetadata", "zmetadata"))
-        for kind, members in kinds.items():
+        for kind in kinds:
             (tmp / kind).mkdir(exist_ok=True)
             _copy_meta(fs, f"{root}/{kind}", tmp / kind, ("zarr.json", ".zattrs", ".zgroup"))
-            for name, rel in members:
-                srcdir = f"{root}/{kind}/{name}"
-                if not fs.exists(srcdir):
-                    listed = (str(p).rstrip("/").rsplit("/", 1)[-1] for p in fs.ls(f"{root}/{kind}", detail=False))
-                    present = sorted(
-                        n for n in listed if not n.startswith(".") and not n.endswith((".json", ".zattrs", ".zgroup"))
-                    )
-                    raise FileNotFoundError(f"element {rel!r} not in store {zarr_url!r}; {kind} present: {present}")
-                fs.get(srcdir + "/", str(tmp / kind / name) + "/", recursive=True)
+        _fetch.get_files(fs, root, files, tmp)
         _prune_consolidated(tmp, set(paths) | set(kinds))
         _assert_localized_complete(tmp, paths)
-        if dest.exists():
-            shutil.rmtree(dest)
-        os.replace(tmp, dest)  # atomic swap into place
-        return dest
-    except BaseException:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise
+        _fetch.install_unrecorded(tmp, dest)
+    return dest
 
 
 def _close_region(fs: Any, root: str, paths: list[str]) -> list[str]:

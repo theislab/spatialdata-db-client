@@ -36,7 +36,7 @@ def test_download_and_resume(tmp_path, cohort, monkeypatch):
 
     shutil.rmtree(dest / "uid0002.zarr")  # a missing store is re-fetched, the other is not
     cohort.download(dest)
-    assert calls[2:] == ["uid0002.zarr.part"]
+    assert [c.partition(".part")[0] for c in calls[2:]] == ["uid0002.zarr"]
 
 
 def test_failed_entry_refetched(tmp_path, cohort, monkeypatch):
@@ -45,7 +45,7 @@ def test_failed_entry_refetched(tmp_path, cohort, monkeypatch):
     bad = str(cohort.to_df()["uid"].iloc[1]) + ".zarr.part"
 
     def flaky(u, d):
-        if d.name == bad:
+        if d.name.startswith(bad):
             raise OSError("transient copy failure")
         return real(u, d)
 
@@ -53,7 +53,7 @@ def test_failed_entry_refetched(tmp_path, cohort, monkeypatch):
     dest = tmp_path / "out"
     m = cohort.download(dest)
     assert [e.status for e in m.entries] == ["complete", "failed"]
-    assert not list(dest.glob("*.part"))
+    assert not list(dest.glob("*.part*"))  # nothing was fetched, so nothing is kept
     monkeypatch.setattr(manifest, "_copy_store", real)
     m2 = cohort.download(dest)
     assert [e.status for e in m2.entries] == ["complete", "complete"]

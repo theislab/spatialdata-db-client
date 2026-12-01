@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any
 import fsspec
 import pandas as pd
 
+from sddb import _fetch
+from sddb._fetch import write_atomic
 from sddb._progress import _progress, _sizes
 from sddb.dataset import Source
 from sddb.remote import storage_options
@@ -123,7 +125,7 @@ class CohortManifest:
         else:
             head["members_columns"] = list(self.members.columns)
             head["members"] = json.loads(self.members.to_json(orient="records"))
-        p.write_text(json.dumps(head, indent=2))
+        write_atomic(p, json.dumps(head, indent=2))
         return p
 
     @classmethod
@@ -198,27 +200,18 @@ class Manifest:
         for e in doc["entries"]:
             if e["elements"] is None:
                 del e["elements"]  # so clients without the field still read manifests of complete stores
-        p.write_text(json.dumps(doc, indent=2))
+        write_atomic(p, json.dumps(doc, indent=2))
         return p
 
 
 def _copy_store(zarr_url: str, dest: Path) -> None:
-    """Copy a (remote or local) store to ``dest`` (which must not exist)."""
-    fs, root = fsspec.core.url_to_fs(zarr_url, **storage_options(zarr_url))
-    if not fs.exists(root):
-        raise FileNotFoundError(zarr_url)
-    dest.mkdir(parents=True)
-    fs.get(root.rstrip("/") + "/", str(dest) + "/", recursive=True)
+    """Copy a (remote or local) store to ``dest``, going on with what an interrupted copy left there."""
+    _fetch.copy_store(zarr_url, dest, storage_options(zarr_url))
 
 
 def _digest(store: Path) -> tuple[int, str]:
     """Return (total bytes, sha256 over sorted relative paths + sizes) of a local store."""
-    h, total = hashlib.sha256(), 0
-    for f in sorted(p for p in store.rglob("*") if p.is_file()):
-        size = f.stat().st_size
-        total += size
-        h.update(f"{f.relative_to(store).as_posix()}:{size}\n".encode())
-    return total, h.hexdigest()
+    return _fetch.digest(_fetch.on_disk(store))
 
 
 class ManifestVersionMismatch(ValueError):
@@ -233,44 +226,52 @@ def _fetch_all(
     sizes: dict[str, int] | None = None,
     catalog_release: str | None = None,
 ) -> Manifest:
-    """Copy each ``(uid, zarr_url)`` to ``root/<uid>.zarr`` (skipping completed ones) and write the manifest."""
+    """Copy each ``(uid, zarr_url)`` to ``root/<uid>.zarr`` (skipping complete ones) and write the manifest.
+
+    The manifest on disk keeps the entries of other cohorts; the returned one lists ``pairs`` only.
+    """
     root.mkdir(parents=True, exist_ok=True)
     mpath = root / "manifest.json"
-    done: dict[str, ManifestEntry] = {}
-    if mpath.exists():
-        done = {e.uid: e for e in Manifest.read(mpath).entries if e.status == "complete"}
+    prev = {e.uid: e for e in Manifest.read(mpath).entries} if mpath.exists() else {}
     manifest = Manifest(datetime.now(UTC).isoformat(), catalog_version, [], catalog_release)
     lock = threading.Lock()
     by_uid: dict[str, ManifestEntry] = {}
 
     def save() -> None:
-        manifest.entries = [by_uid[u] for u, _ in pairs if u in by_uid]
+        ours = {u for u, _ in pairs}
+        others = [e for e in (Manifest.read(mpath).entries if mpath.exists() else []) if e.uid not in ours]
+        pending = [by_uid.get(u) or prev.get(u) for u, _ in pairs]  # not reached yet: what the last run recorded
+        manifest.entries = [*others, *(e for e in pending if e is not None)]
         manifest.write(mpath)
 
-    def have(uid: str, url: str) -> bool:
-        prev = done.get(uid)
-        return prev is not None and prev.zarr_url == url and (root / f"{uid}.zarr").is_dir()
+    def sha_of(uid: str) -> str | None:
+        e = prev.get(uid)
+        return e.sha256 if e is not None and e.status == "complete" else None
 
-    todo = {u for u, url in pairs if not have(u, url)}
+    def other_url(uid: str, url: str) -> bool:
+        e = prev.get(uid)
+        return e is not None and e.zarr_url != url and _fetch.record(root / f"{uid}.zarr") is None
+
+    partial = {u for u, e in prev.items() if e.status == "partial"}
+    todo = {u for u, _ in pairs if u in partial or not (root / f"{u}.zarr").is_dir()}
     sizes = sizes or {}
+
+    def copied(uid: str, url: str) -> dict[str, int]:
+        final = root / f"{uid}.zarr"
+        if final.is_dir() and uid not in partial and not other_url(uid, url):
+            if (files := _fetch.repair(url, final, sha_of(uid), storage_options)) is not None:
+                return files
+        with _fetch.part_folder(final) as part:
+            _copy_store(url, part)
+            return _fetch.install(part, final, url)
 
     def fetch(uid: str, url: str) -> None:
         final = root / f"{uid}.zarr"
-        if have(uid, url):
-            entry = done[uid]
-        else:
-            part = root / f"{uid}.zarr.part"
-            for stale in (part, final):
-                if stale.exists():
-                    shutil.rmtree(stale)
-            try:
-                _copy_store(url, part)
-                size, sha = _digest(part)
-                part.rename(final)
-                entry = ManifestEntry(uid, url, str(final), size, "complete", sha)
-            except Exception as err:
-                shutil.rmtree(part, ignore_errors=True)
-                entry = ManifestEntry(uid, url, str(final), None, "failed", None, f"{type(err).__name__}: {err}")
+        try:
+            size, sha = _fetch.digest(copied(uid, url))
+            entry = ManifestEntry(uid, url, str(final), size, "complete", sha)
+        except Exception as err:
+            entry = ManifestEntry(uid, url, str(final), None, "failed", None, f"{type(err).__name__}: {err}")
         with lock:
             by_uid[uid] = entry
             save()
@@ -281,6 +282,7 @@ def _fetch_all(
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             list(pool.map(lambda p: fetch(*p), pairs))
     save()
+    manifest.entries = [by_uid[u] for u, _ in pairs]
     return manifest
 
 
@@ -340,6 +342,7 @@ def _localize_all(
                 record(uid, None)
             shutil.rmtree(final, ignore_errors=True)
         paths = want(uid, url)
+        _fetch.forget(final)
         _localize_to_cache(url, paths, root, final)
         size, sha = _digest(final)
         record(uid, ManifestEntry(uid, url, str(final), size, "partial", sha, elements=paths))
@@ -442,8 +445,10 @@ def download(
     """Download every dataset's store to ``dest/<uid>.zarr`` and write ``dest/manifest.json``.
 
     Resumable: entries already ``complete`` in an existing manifest (with the store present) are
-    skipped; failed/partial ones are re-fetched. Stores are copied to ``<uid>.zarr.part`` and
-    renamed on success. ``pin_versions`` records the catalog version in the manifest; an existing
+    skipped, also when they are only on disk and not in the manifest; failed/partial ones are fetched, going on
+    with the files an interrupted copy left. Entries of other cohorts in ``dest`` are kept. Stores are copied to
+    ``<uid>.zarr.part`` and renamed on success. A store whose files were changed on disk is reported as failed and
+    not touched. ``pin_versions`` records the catalog version in the manifest; an existing
     manifest pinned to a different catalog version raises :class:`ManifestVersionMismatch` unless
     ``allow_version_change`` is True (then it is overwritten). Only the catalog version is pinned:
     per-dataset byte-level pinning across republishes is not implemented. The sha256 covers store
