@@ -262,3 +262,26 @@ def test_materialize_takes_the_limit_and_the_mcp_tool_does_not():
 
     assert "max_fetch_gb" in inspect.signature(materialize).parameters
     assert "max_fetch_gb" not in inspect.signature(tools.download_tool).parameters  # a model must not raise it
+
+
+def test_a_table_without_array_columns_is_not_fetched(bucket, tmp_path):  # noqa: F811
+    from sddb.loader._meta import read_for_mpp
+
+    url = _upload(bucket, _visium(tables=2), tmp_path)  # only the last table has them
+    CountingFS.fetched.clear()
+    read_for_mpp(url, "m0000", spots=True)
+    assert [f for f in CountingFS.fetched if "/tables/t1/" in f]
+    assert not [f for f in CountingFS.fetched if "/tables/t0/" in f or "/spots0/" in f]
+
+
+def test_the_metadata_is_requested_once_per_uid(bucket, tmp_path, monkeypatch):  # noqa: F811
+    from sddb.loader._meta import read_for_mpp
+
+    url, read = _upload(bucket, _visium(), tmp_path), []
+    real = CountingFS.cat_file
+    monkeypatch.setattr(CountingFS, "cat_file", lambda self, p, *a, **k: read.append(p) or real(self, p, *a, **k))
+    read_for_mpp(url, "m0000", spots=False)
+    first = [p for p in read if p.endswith("m.zarr/zarr.json")]
+    assert len(first) == 1
+    read_for_mpp(url, "m0000", spots=False)
+    assert [p for p in read if p.endswith("m.zarr/zarr.json")] == first

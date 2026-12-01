@@ -167,3 +167,16 @@ def test_a_waiter_says_so_once_and_then_every_five_minutes(monkeypatch, caplog):
     quiet = _fetch._Wait(tell=False)
     quiet("manifest", owner, "writing")
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 3
+
+
+def test_the_size_check_also_checks_the_lock_variable(monkeypatch):
+    monkeypatch.setenv("SDDB_LOCK_TIMEOUT", "soon")
+    with pytest.raises(ValueError, match="SDDB_LOCK_TIMEOUT.*soon"):
+        _fetch.check_size([], None)
+
+
+def test_a_store_of_an_older_client_does_not_count(cohort, tmp_path):
+    c = cohort({"u0": 60 * GB})
+    c.download(tmp_path, max_fetch_gb=100)
+    _fetch.forget(tmp_path / "u0.zarr")  # 0.2.0 wrote a manifest and no record
+    c.download(tmp_path)

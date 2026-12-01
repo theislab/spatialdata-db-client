@@ -250,3 +250,12 @@ def test_the_path_is_the_one_lamindb_setup_uses(tmp_path, monkeypatch, env):
     assert str(_access.login_file()) == json.loads(
         run.stdout.splitlines()[-1]
     )  # a warning about the folder may precede it
+
+
+def test_the_path_by_hand(world, monkeypatch, tmp_path):
+    """Without lamindb_setup the comparison above is skipped, so the rule is also written down here."""
+    assert _access.login_file() == world.home / ".lamin" / "current_user.env"
+    monkeypatch.setenv("LAMIN_ENV", "staging")
+    assert _access.login_file() == world.home / ".lamin" / "staging--current_user.env"
+    monkeypatch.setenv("LAMIN_SETTINGS_DIR", str(tmp_path / "d"))
+    assert _access.login_file() == tmp_path / "d" / ".lamin" / "staging--current_user.env"
