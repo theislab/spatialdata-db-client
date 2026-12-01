@@ -285,3 +285,9 @@ def test_the_metadata_is_requested_once_per_uid(bucket, tmp_path, monkeypatch): 
     assert len(first) == 1
     read_for_mpp(url, "m0000", spots=False)
     assert [p for p in read if p.endswith("m.zarr/zarr.json")] == first
+
+
+def test_a_member_that_fetches_its_own_way_is_not_listed(plan, monkeypatch):
+    members = plan.make("square", sizes=None)  # not a Dataset and no size: how it fetches isn't known
+    monkeypatch.setattr("sddb._fetch.store_bytes", lambda *a: pytest.fail("a listing of a store it may not read"))
+    assert plan.run(members, {"m0": 0.5}) == {"m0": (0.5, "given")}

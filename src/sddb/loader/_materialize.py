@@ -418,6 +418,7 @@ def _mpps_before_fetch(
     from sddb._access import BucketAccessError
     from sddb._cache import cache_dir
     from sddb._progress import _sizes
+    from sddb.dataset import Dataset
     from sddb.loader import _meta
     from sddb.remote import _cached_elements, storage_options
 
@@ -432,7 +433,9 @@ def _mpps_before_fetch(
         uid, visium = str(m.uid), str(getattr(m, "technology", None)) == "10x_visium"
         paths = sorted(m.resolve(dict(roles)).values())
         size = _sizes(pd.DataFrame({"size_bytes": [getattr(m, "size_bytes", None)]}))[0] or None
-        if not _cached_elements(url, paths, cache_dir() / "elements" / uid):
+        # how another kind of member fetches isn't known: it counts by its size, but nothing is listed for it
+        counted = size is not None or isinstance(m, Dataset)
+        if counted and not _cached_elements(url, paths, cache_dir() / "elements" / uid):
             pending.append((uid, size, partial(_fetch.store_bytes, url, storage_options(url), paths)))
         meta, image = None, ""
         if uid not in given and (visium or _defaults.catalog_mpp(m) is not None):
