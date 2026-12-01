@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -11,6 +12,7 @@ import fsspec
 import zarr
 
 from sddb import _fetch
+from sddb._cache import _local_path
 from sddb._cache import cache_dir as _cache_dir
 
 if TYPE_CHECKING:
@@ -60,6 +62,7 @@ def open_sdata(
     elements: list[str] | None = None,
     cache_dir: str | Path | None = None,
     uid: str | None = None,
+    max_fetch_gb: float | None = None,
 ) -> SpatialData:
     """Open a SpatialData zarr from a URL or local path, anonymously.
 
@@ -81,6 +84,8 @@ def open_sdata(
         The dataset's full uid. The store is then cached under it, as :meth:`Dataset.to_sdata` does, and opened
         from there without any request. Without it, the copy belongs to ``zarr_url``, and each open lists the store
         and copies it again only if a file's size or etag changed.
+    max_fetch_gb
+        Largest download allowed (default: ``SDDB_MAX_FETCH_GB``, or 50 GB); more raises :class:`sddb.LargeFetchError`.
 
     Returns
     -------
@@ -98,9 +103,13 @@ def open_sdata(
     if elements is not None:
         if lazy:
             raise NotImplementedError("elements= requires lazy=False (a partial store is always copied)")
+        paths, root = list(elements), _cache_dir(cache_dir)
+        if _local_path(zarr_url) is None and paths and not _cached_elements(zarr_url, paths, root):
+            exact = partial(_fetch.store_bytes, zarr_url, storage_options(zarr_url), paths)
+            _fetch.check_size([(zarr_url, None, exact)], max_fetch_gb)
         try:
             return read_zarr(_localize_to_cache(zarr_url, list(elements), _cache_dir(cache_dir)))
-        except (FileNotFoundError, ValueError, NotImplementedError):
+        except (FileNotFoundError, ValueError, NotImplementedError, _fetch.LargeFetchError):
             raise
         except Exception as e:
             raise FileNotFoundError(f"Cannot open SpatialData zarr at {zarr_url!r}: {e}") from e
@@ -113,12 +122,16 @@ def open_sdata(
     try:
         if not lazy:
             if uid is not None:
+                stored = _cache_dir(cache_dir) / "stores" / f"{uid}.zarr"
+                if _local_path(zarr_url) is None and not stored.is_dir():
+                    exact = partial(_fetch.store_bytes, zarr_url, storage_options(zarr_url))
+                    _fetch.check_size([(uid, None, exact)], max_fetch_gb)
                 local = _cached_by_uid(uid, zarr_url, _cache_dir(cache_dir) / "stores")
             else:
-                local = _copy_to_cache(zarr_url, _cache_dir(cache_dir))
+                local = _copy_to_cache(zarr_url, _cache_dir(cache_dir), max_fetch_gb)
             return read_zarr(local)
         return read_zarr(Path(zarr_url))
-    except FileNotFoundError:
+    except (FileNotFoundError, _fetch.LargeFetchError):
         raise
     except Exception as e:
         raise FileNotFoundError(f"Cannot open SpatialData zarr at {zarr_url!r}: {e}") from e
@@ -153,7 +166,7 @@ def _cached_by_uid(uid: str, zarr_url: str, root: Path) -> Path:
     return _cached_store(uid, zarr_url, root)
 
 
-def _copy_to_cache(zarr_url: str, dest_root: Path) -> Path:
+def _copy_to_cache(zarr_url: str, dest_root: Path, max_fetch_gb: float | None = None) -> Path:
     """The copy of a (remote or local) store in ``dest_root``, made again only if the store's listing changed."""
     from sddb.manifest import _copy_store
 
@@ -171,6 +184,8 @@ def _copy_to_cache(zarr_url: str, dest_root: Path) -> Path:
         known = _fetch.record(final)
     if known is not None and known["files"] == files:
         return final
+    if _local_path(zarr_url) is None:
+        _fetch.check_size([(stem, sum(size or 0 for size, _ in files.values()), None)], max_fetch_gb)
     with _fetch.lock(final, f"fetching {final.name}", done=lambda: (_fetch.record(final) or {}).get("files") == files):
         known = _fetch.record(final)  # another process may have finished it meanwhile
         if known is None or known["files"] != files:
@@ -218,6 +233,18 @@ def _zm_key_kept(key: str, kept: set[str]) -> bool:
     return len(parts) == 1 or f"{parts[0]}/{parts[1]}" in kept
 
 
+def _elements_path(zarr_url: str, paths: list[str], dest_root: Path) -> Path:
+    key = zarr_url.rstrip("/") + "\n" + "\n".join(paths)
+    return dest_root / f"{_store_stem(zarr_url)}__{hashlib.sha1(key.encode()).hexdigest()[:12]}.zarr"  # cache key
+
+
+def _cached_elements(zarr_url: str, elements: list[str], dest_root: Path) -> bool:
+    """Whether the copy of ``elements`` in ``dest_root`` is there."""
+    paths = sorted(set(elements))
+    dest = _elements_path(zarr_url, paths, dest_root)
+    return dest.exists() and not _missing(dest, paths)
+
+
 def _localize_to_cache(zarr_url: str, elements: list[str], dest_root: Path, dest: Path | None = None) -> Path:
     """Copy only ``elements`` (``"kind/name"``) + store metadata into a subset-keyed cache dir, pruned.
 
@@ -226,9 +253,7 @@ def _localize_to_cache(zarr_url: str, elements: list[str], dest_root: Path, dest
     paths = sorted(set(elements))
     if not paths:
         raise ValueError("pass element paths in `elements`, or None for the whole store")
-    stem = _store_stem(zarr_url)
-    key = zarr_url.rstrip("/") + "\n" + "\n".join(paths)
-    dest = dest or dest_root / f"{stem}__{hashlib.sha1(key.encode()).hexdigest()[:12]}.zarr"  # cache key, not security
+    dest = dest or _elements_path(zarr_url, paths, dest_root)
 
     fs, root = _open_fs(zarr_url)
     if dest.exists() and not _missing(dest, paths):  # keyed on the request, before region closure

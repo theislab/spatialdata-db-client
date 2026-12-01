@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import shutil
 import threading
 import time
 import warnings
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -19,6 +20,7 @@ import fsspec
 import pandas as pd
 
 from sddb import _fetch
+from sddb._cache import _local_path
 from sddb._fetch import write_atomic
 from sddb._progress import _progress, _sizes
 from sddb.dataset import Source
@@ -178,7 +180,7 @@ class Manifest:
         entries = [ManifestEntry(**e) for e in raw["entries"]]
         return cls(raw["generated_at"], raw.get("catalog_version"), entries, raw.get("catalog_release"))
 
-    def refetch(self, dest: str | Path, *, workers: int = 4) -> Manifest:
+    def refetch(self, dest: str | Path, *, workers: int = 4, max_fetch_gb: float | None = None) -> Manifest:
         """Re-download exactly the stores recorded in this manifest to ``dest`` (reproducible re-fetch).
 
         Uses the recorded ``zarr_url`` of each entry, not the current catalog, and keeps the recorded
@@ -187,11 +189,27 @@ class Manifest:
         the same URL is not detected.
         """
         root = Path(dest)
+        have = reusable(root)
+        _fetch.check_size(
+            (
+                (e.uid, e.size_bytes, None)
+                for e in self.entries
+                if _local_path(e.zarr_url) is None and have.get(e.uid) != e.zarr_url
+            ),
+            max_fetch_gb,
+        )
         pairs = [(e.uid, e.zarr_url) for e in self.entries if e.status != "partial"]
         _fetch_all(pairs, root, self.catalog_version, workers, catalog_release=self.catalog_release)
         for e in self.entries:
             if e.status == "partial":
-                _localize_all([(e.uid, e.zarr_url)], e.elements or [], root, workers, release=self.catalog_release)
+                _localize_all(
+                    [(e.uid, e.zarr_url)],
+                    e.elements or [],
+                    root,
+                    workers,
+                    release=self.catalog_release,
+                    max_fetch_gb=math.inf,  # counted above
+                )
         return Manifest.read(root / "manifest.json")
 
     def write(self, path: str | Path) -> Path:
@@ -301,7 +319,14 @@ def _fetch_all(
 
 
 def _localize_all(
-    pairs: list[tuple[str, str]], elements: list[str], root: Path, workers: int, *, release: str | None = None
+    pairs: list[tuple[str, str]],
+    elements: list[str],
+    root: Path,
+    workers: int,
+    *,
+    release: str | None = None,
+    sizes: dict[str, int] | None = None,
+    max_fetch_gb: float | None = None,
 ) -> list[Path]:
     """Copy only ``elements`` of each ``(uid, zarr_url)`` to ``root/<uid>.zarr``, recorded as ``"partial"`` in the manifest.
 
@@ -334,6 +359,14 @@ def _localize_all(
         for u, url in pairs
         if full.get(u) != url and (old(u, url) is None or _missing(root / f"{u}.zarr", want(u, url)))
     }
+    _fetch.check_size(
+        (
+            (u, (sizes or {}).get(u), _lister(url, want(u, url)))
+            for u, url in pairs
+            if u in todo and _local_path(url) is None
+        ),
+        max_fetch_gb,
+    )
     order = {u: i for i, (u, _) in enumerate(pairs)}  # entries in member order, as download() writes them
     lock = threading.Lock()
 
@@ -411,6 +444,15 @@ def _latest_for_stem(source: Source, stem: str) -> tuple[str, str] | None:
     return str(row["uid"]), str(row["zarr_url"])
 
 
+def _known_sizes(df: pd.DataFrame) -> dict[str, int]:
+    """``{uid: bytes}`` of the rows whose catalog size is known."""
+    return {u: n for u, n in zip(df["uid"].astype(str), _sizes(df), strict=True) if n > 0}
+
+
+def _lister(url: str, paths: list[str] | None = None) -> Callable[[], int]:
+    return lambda: _fetch.store_bytes(url, storage_options(url), paths)
+
+
 def reusable(root: str | Path) -> dict[str, str]:
     """``{uid: zarr_url}`` of the stores that ``download`` will not fetch again into ``root``.
 
@@ -455,6 +497,7 @@ def download(
     pin_versions: bool = False,
     allow_version_change: bool = False,
     strict: bool = False,
+    max_fetch_gb: float | None = None,
 ) -> Manifest:
     """Download every dataset's store to ``dest/<uid>.zarr`` and write ``dest/manifest.json``.
 
@@ -505,5 +548,14 @@ def download(
         pairs.append((uid, latest[1]))
     if missing:
         raise CohortDriftError(missing)
+    known = _known_sizes(results._df)
+    _fetch.check_size(
+        (
+            (uid, known.get(uid), _lister(url) if known.get(uid) is None else None)
+            for uid, url in pairs
+            if present.get(uid) != url and _local_path(url) is None and _fetch.record(root / f"{uid}.zarr") is None
+        ),
+        max_fetch_gb,
+    )
     sizes = dict(zip(results._df["uid"].astype(str), _sizes(results._df), strict=True))
     return _fetch_all(pairs, root, current if pinned else None, workers, sizes, results._source.release)

@@ -12,6 +12,7 @@ import glob
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -19,7 +20,7 @@ import socket
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,57 @@ logger = logging.getLogger(__name__)
 
 class LockTimeout(TimeoutError):
     """Another process held a store longer than ``SDDB_LOCK_TIMEOUT``."""
+
+
+class LargeFetchError(RuntimeError):
+    """A fetch above the limit (50 GB unless set) that nobody allowed. ``gb`` and ``stores`` say how large it is."""
+
+    def __init__(self, size: int, stores: int, limit: float) -> None:
+        self.gb, self.stores = size / 1e9, stores
+        super().__init__(
+            f"this would download {self.gb:,.1f} GB ({stores} store{'' if stores == 1 else 's'}), more than the limit of "
+            f"{limit:g} GB. The host pays for every download. Fetch only the elements you need (elements=...), or allow "
+            f"it with max_fetch_gb={math.ceil(self.gb)} (--max-fetch-gb), or SDDB_MAX_FETCH_GB={math.ceil(self.gb)}"
+        )
+
+
+def _env_number(name: str, default: float) -> float:
+    text = os.environ.get(name)
+    if not text:
+        return default
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not value >= 0:
+        raise ValueError(f"{name} must be a number of 0 or more, not {text!r}")
+    return value
+
+
+def check_size(todo: Iterable[tuple[str, int | None, Callable[[], int] | None]], max_fetch_gb: float | None) -> None:
+    """Raise :class:`LargeFetchError` if ``todo`` is larger than ``max_fetch_gb`` (None: the environment's, or 50 GB).
+
+    ``todo`` has, per store, its name, the catalog's size and a function that lists the exact size, or None. It is
+    called where the size is unknown, and for all stores when the catalog's sizes exceed the limit (elements).
+    """
+    limit = _env_number("SDDB_MAX_FETCH_GB", 50.0) if max_fetch_gb is None else float(max_fetch_gb)
+    _env_number("SDDB_LOCK_TIMEOUT", math.inf)  # a typo there must not surface in the middle of a fetch
+    items = list(todo)
+    sizes = [exact() if size is None and exact else size or 0 for _, size, exact in items]
+    if sum(sizes) > limit * 1e9:
+        sizes = [
+            exact() if size is not None and exact else known
+            for (_, size, exact), known in zip(items, sizes, strict=True)
+        ]
+    if sum(sizes) > limit * 1e9:
+        raise LargeFetchError(sum(sizes), len(items), limit)
+
+
+def store_bytes(url: str, options: dict[str, Any], paths: list[str] | None = None) -> int:
+    """Bytes of the store at ``url``, or of its elements ``paths``, from listings."""
+    fs, root = fsspec.core.url_to_fs(url, **options)
+    roots = [root] if paths is None else [f"{root.rstrip('/')}/{p}" for p in paths]
+    return sum(size or 0 for r in roots for size, _ in listing(fs, r).values())
 
 
 class StoreChanged(OSError):
@@ -306,19 +358,20 @@ class _Wait:
     """Sleeps between looks at someone else's work, longer each time, and gives up after ``SDDB_LOCK_TIMEOUT``."""
 
     def __init__(self, first: float = 2.0, *, tell: bool = True) -> None:
-        self.next, self.told, self.start = first, not tell, time.monotonic()
-        self.limit = float(os.environ.get("SDDB_LOCK_TIMEOUT") or "inf")
+        self.next, self.start = first, time.monotonic()
+        self.tell_at = self.start if tell else math.inf
+        self.limit = _env_number("SDDB_LOCK_TIMEOUT", math.inf)
 
     def __call__(self, thing: str, owner: Any, what: str) -> None:
         owner = owner if isinstance(owner, dict) else {}
-        holder = f"process {owner.get('pid', '?')} on {owner.get('host', '?')}"
-        if time.monotonic() - self.start > self.limit:
+        holder, now = f"process {owner.get('pid', '?')} on {owner.get('host', '?')}", time.monotonic()
+        if now - self.start > self.limit:
             raise LockTimeout(
                 f"{thing} is held by {holder}, which is {what}; waited {self.limit:g} s (SDDB_LOCK_TIMEOUT)"
             )
-        if not self.told:
-            logger.info(f"waiting for {holder}, which is {what}")
-            self.told = True
+        if now >= self.tell_at:  # a silent wait looks like a hanging program
+            logger.warning(f"waiting for {holder}, which is {what} ({thing})")
+            self.tell_at = now + _STALE
         time.sleep(self.next)
         self.next = min(self.next * 1.5, 30.0)
 

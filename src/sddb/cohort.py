@@ -14,7 +14,7 @@ import pandas as pd
 from sddb._cache import cache_dir
 from sddb._progress import _progress, _sizes
 from sddb.dataset import Dataset, Source
-from sddb.remote import _is_remote, _localize_to_cache, _open_fs
+from sddb.remote import _cached_elements, _is_remote, _localize_to_cache, _open_fs
 
 if TYPE_CHECKING:
     from anndata import AnnData
@@ -335,12 +335,14 @@ class SpatialDataCohort(Sequence[Dataset]):
         pin_versions: bool = False,
         allow_version_change: bool = False,
         strict: bool = False,
+        max_fetch_gb: float | None = None,
     ) -> Manifest:
         """Download every store under ``dest`` (resumable) and return the manifest.
 
         Raises ``ManifestVersionMismatch`` if ``dest`` holds a manifest pinned to another catalog version
         (unless ``allow_version_change``). A missing pinned store falls back to the latest version with a
-        loud warning unless ``strict=True`` (then it raises ``CohortDriftError``).
+        loud warning unless ``strict=True`` (then it raises ``CohortDriftError``). More than ``max_fetch_gb`` still to
+        fetch (default: ``SDDB_MAX_FETCH_GB``, or 50) raises :class:`sddb.LargeFetchError` before anything is fetched.
         """
         from sddb.manifest import download
 
@@ -351,6 +353,7 @@ class SpatialDataCohort(Sequence[Dataset]):
             pin_versions=pin_versions,
             allow_version_change=allow_version_change,
             strict=strict,
+            max_fetch_gb=max_fetch_gb,
         )
 
     def to_anndata(
@@ -465,7 +468,12 @@ class SpatialDataCohort(Sequence[Dataset]):
         return summary(self._df)
 
     def to_list(
-        self, *, elements: Sequence[str] | None = None, dest: str | Path | None = None, workers: int = 4
+        self,
+        *,
+        elements: Sequence[str] | None = None,
+        dest: str | Path | None = None,
+        workers: int = 4,
+        max_fetch_gb: float | None = None,
     ) -> list[SpatialData]:
         """Open every member as a SpatialData, in member order.
 
@@ -476,12 +484,12 @@ class SpatialDataCohort(Sequence[Dataset]):
         ``dest/<uid>.zarr``, recorded in the manifest as ``"partial"`` with the element list. A later call
         reuses that copy when it holds the requested elements and otherwise copies them together with the
         recorded ones. A later :meth:`download` replaces a partial copy with the whole store. A store that
-        is already complete in ``dest`` opens whole.
+        is already complete in ``dest`` opens whole. ``max_fetch_gb``: see :meth:`download`.
         """
         from spatialdata import read_zarr
 
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            return list(pool.map(read_zarr, self._local_stores(elements, dest, workers)))
+            return list(pool.map(read_zarr, self._local_stores(elements, dest, workers, max_fetch_gb)))
 
     def to_dict(
         self,
@@ -490,6 +498,7 @@ class SpatialDataCohort(Sequence[Dataset]):
         elements: Sequence[str] | None = None,
         dest: str | Path | None = None,
         workers: int = 4,
+        max_fetch_gb: float | None = None,
     ) -> dict[str, SpatialData]:
         """Like :meth:`to_list`, keyed by the ``key`` column (default the full uid), which must be unique and set.
 
@@ -501,9 +510,21 @@ class SpatialDataCohort(Sequence[Dataset]):
         keys = self._df[key]
         if keys.isna().any() or keys.duplicated().any():
             raise ValueError(f"column {key!r} is missing or repeats values in this cohort; pick a unique key")
-        return dict(zip(keys.astype(str), self.to_list(elements=elements, dest=dest, workers=workers), strict=True))
+        return dict(
+            zip(
+                keys.astype(str),
+                self.to_list(elements=elements, dest=dest, workers=workers, max_fetch_gb=max_fetch_gb),
+                strict=True,
+            )
+        )
 
-    def _local_stores(self, elements: Sequence[str] | None, dest: str | Path | None, workers: int) -> list[Path]:
+    def _local_stores(
+        self, elements: Sequence[str] | None, dest: str | Path | None, workers: int, max_fetch_gb: float | None = None
+    ) -> list[Path]:
+        from sddb import _fetch
+        from sddb.manifest import _known_sizes, _lister
+
+        known = _known_sizes(self._df)
         urls = [str(u) for u in self._df["zarr_url"]]
         if elements is not None:
             if dest is not None:
@@ -516,15 +537,36 @@ class SpatialDataCohort(Sequence[Dataset]):
                     hint="use a new dest, or run cohort.download(dest, allow_version_change=True) first",
                 )
                 pairs = list(zip(self._df["uid"].astype(str), urls, strict=True))
-                return _localize_all(pairs, list(elements), Path(dest), workers, release=self._source.release)
+                return _localize_all(
+                    pairs,
+                    list(elements),
+                    Path(dest),
+                    workers,
+                    release=self._source.release,
+                    sizes=known,
+                    max_fetch_gb=max_fetch_gb,
+                )
             # per-uid root: zarr_url carries no version, so a republish must not reuse an older partial copy
             roots = [cache_dir() / "elements" / str(uid) for uid in self._df["uid"]]
+            uids = self._df["uid"].astype(str)
+            _fetch.check_size(
+                (
+                    (u, known.get(u), _lister(url, list(elements)))
+                    for u, url, r in zip(uids, urls, roots, strict=True)
+                    if _is_remote(url) and not _cached_elements(url, list(elements), r)
+                ),
+                max_fetch_gb,
+            )
             with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
                 return list(
                     pool.map(lambda p: _localize_to_cache(p[0], list(elements), p[1]), zip(urls, roots, strict=True))
                 )
         if dest is not None:
-            failed = [e.uid for e in self.download(dest, workers=workers).entries if e.status != "complete"]
+            failed = [
+                e.uid
+                for e in self.download(dest, workers=workers, max_fetch_gb=max_fetch_gb).entries
+                if e.status != "complete"
+            ]
             if failed:
                 raise RuntimeError(f"download failed for {failed}; see {Path(dest) / 'manifest.json'}")
             return [Path(dest) / f"{uid}.zarr" for uid in self._df["uid"]]
@@ -534,6 +576,15 @@ class SpatialDataCohort(Sequence[Dataset]):
             for uid, url, size in zip(self._df["uid"].astype(str), urls, _sizes(self._df), strict=True)
             if _is_remote(url) and not (root / f"{uid}.zarr").is_dir()
         }
+
+        _fetch.check_size(
+            (
+                (u, known.get(u), _lister(url) if known.get(u) is None else None)
+                for u, url in zip(self._df["uid"].astype(str), urls, strict=True)
+                if u in todo
+            ),
+            max_fetch_gb,
+        )
 
         lock = threading.Lock()
         with _progress(len(todo), sum(todo.values())) as bar:
