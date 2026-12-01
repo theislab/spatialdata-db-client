@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import json
 import multiprocessing as mp
 import os
@@ -36,7 +37,10 @@ class CountingFS(MemoryFileSystem):
 
     def find(self, path, *a, **k):
         self.listed.append(path)
-        return super().find(path, *a, **k)
+        out = super().find(path, *a, **k)
+        if k.get("detail"):  # as S3 lists them
+            out = {p: {**i, "ETag": hashlib.md5(self.cat_file(p)).hexdigest()} for p, i in out.items()}
+        return out
 
     def get_file(self, rpath, lpath, **k):
         if not self.isdir(rpath):
@@ -234,7 +238,7 @@ def test_a_half_copy_of_a_store_that_changed_is_not_mixed(bucket, tmp_path):
     with pytest.raises(Kill):
         fetch(bucket, ["u0"], tmp_path)
     for i in range(4):
-        bucket.fs.pipe(f"/b/u0.zarr/tables/t/{i}", f"new-{i}".encode() * 9)
+        bucket.fs.pipe(f"/b/u0.zarr/tables/t/{i}", f"uX-{i}".encode() * 10)  # the same size
     fetch(bucket, ["u0"], tmp_path)
     assert same(bucket, "u0", tmp_path)
 
