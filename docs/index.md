@@ -6,7 +6,7 @@ og:description: A catalog of public spatial omics datasets as SpatialData Zarr s
 
 spatialdata-db is a catalog of public spatial omics datasets, from Visium and Xenium to MERSCOPE, CosMx and mass spectrometry imaging.
 Each dataset is converted to a SpatialData Zarr store, described by one row of the catalog and registered in the Lamin instance [scverse/spatialdata-db](https://lamin.ai/scverse/spatialdata-db).
-{{ catalog_line }} You can browse every dataset and collection on the [website]({{ site_url }}).
+{{ catalog_line }} You can browse every dataset and collection on the [website]({{ site_url }}). The [Data overview](intro/data-overview.md) describes what the collection contains, how a dataset is organized and which licenses apply.
 
 This Python client queries the catalog by technology, tissue, organism, gene or free text and loads the datasets you pick as `SpatialData` objects.
 It builds cohorts of datasets that you can freeze, split by study and turn into training data, and it collects the citations of the studies they come from.
@@ -117,6 +117,7 @@ Each dataset keeps the license of its source, and {doc}`tutorials/04_citations_a
 :caption: Getting started
 
 start
+intro/data-overview
 intro/assays
 intro/db-stack
 ```
