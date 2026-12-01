@@ -254,13 +254,11 @@ def test_an_allowed_large_member_is_not_stopped_when_it_is_opened(bucket, tmp_pa
     assert (_materialize._local_store(member, roles, 60) / "images" / "img").is_dir()
 
 
-def test_materialize_and_the_mcp_tool_take_the_limit():
+def test_materialize_takes_the_limit_and_the_mcp_tool_does_not():
     import inspect
 
     from sddb.loader import materialize
     from sddb.mcp import tools
 
     assert "max_fetch_gb" in inspect.signature(materialize).parameters
-    assert [
-        f for f in vars(tools).values() if inspect.isfunction(f) and "max_fetch_gb" in inspect.signature(f).parameters
-    ]
+    assert "max_fetch_gb" not in inspect.signature(tools.download_tool).parameters  # a model must not raise it

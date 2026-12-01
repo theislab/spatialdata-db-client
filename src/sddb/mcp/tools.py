@@ -219,7 +219,6 @@ def download_tool(
     *,
     download: bool = False,
     workers: int = 4,
-    max_fetch_gb: float | None = None,  # not offered to the model: the server sets SDDB_MAX_FETCH_GB
     validation: str = "pass",
     expressing: str | None = None,
     min_fraction: float | None = None,
@@ -248,7 +247,7 @@ def download_tool(
             "note": "pass download=true to fetch into the server download dir",
         }
     dest = _download_dir()
-    manifest = res.download(dest, workers=workers, max_fetch_gb=max_fetch_gb)
+    manifest = res.download(dest, workers=workers)
     return {
         "manifest_path": str(dest / "manifest.json"),
         "dest": str(dest),
