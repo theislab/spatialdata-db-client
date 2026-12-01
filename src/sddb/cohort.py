@@ -416,6 +416,7 @@ class SpatialDataCohort(Sequence[Dataset]):
         slurm: Mapping[str, Any] | None = None,
         stores: Mapping[str, str | Path] | None = None,
         include_out_of_tissue: bool = False,
+        max_fetch_gb: float | None = None,
     ) -> Path:
         """Write the cohort as a loader collection for :mod:`spatialbatch` at ``dest`` and validate it.
 
@@ -441,6 +442,7 @@ class SpatialDataCohort(Sequence[Dataset]):
             slurm=slurm,
             stores=stores,
             include_out_of_tissue=include_out_of_tissue,
+            max_fetch_gb=max_fetch_gb,
         )
 
     def to_df(self) -> pd.DataFrame:

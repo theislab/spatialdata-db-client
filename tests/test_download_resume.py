@@ -683,3 +683,18 @@ def test_a_complete_store_takes_no_lock(bucket, tmp_path, monkeypatch):
     cohort._cached_store("u0", bucket.urls["u0"], tmp_path)
     monkeypatch.setattr(_fetch, "lock", lambda *a, **k: pytest.fail("a present store needs no lock"))
     cohort._cached_store("u0", bucket.urls["u0"], tmp_path)
+
+
+def test_an_unchanged_store_by_url_takes_no_lock(bucket, tmp_path, monkeypatch):
+    remote._copy_to_cache(bucket.urls["u0"], tmp_path)
+    monkeypatch.setattr(_fetch, "lock", lambda *a, **k: pytest.fail("nothing is fetched, so no lock is needed"))
+    remote._copy_to_cache(bucket.urls["u0"], tmp_path)
+
+
+def test_complete_means_every_file_with_its_size(bucket, tmp_path):
+    fetch(bucket, ["u0"], tmp_path)
+    final = tmp_path / "u0.zarr"
+    assert _fetch.complete(final, bucket.urls["u0"])
+    assert not _fetch.complete(final, bucket.urls["u1"])
+    (final / "tables/t/2").write_bytes(b"x")
+    assert not _fetch.complete(final, bucket.urls["u0"])

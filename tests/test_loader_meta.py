@@ -221,3 +221,46 @@ def test_cached_elements_do_not_count(plan, monkeypatch):
     monkeypatch.setattr("sddb._fetch.store_bytes", lambda *a: 30 * 10**9)
     monkeypatch.setattr("sddb.remote._cached_elements", lambda *a: True)
     assert set(plan.run(members)) == {"m0", "m1"}
+
+
+@pytest.mark.parametrize("broken", ["two multiscales", "no multiscales", "unreadable"])
+def test_a_form_it_does_not_know_goes_the_old_way(plan, bucket, caplog, broken):  # noqa: F811
+    members = plan.make("square", "rotated")
+    doc = json.loads(bucket.fs.cat("/b/m0.zarr/zarr.json"))
+    ome = doc["consolidated_metadata"]["metadata"]["images/img"]["attributes"]["ome"]
+    ome["multiscales"] = ome["multiscales"] * 2 if broken == "two multiscales" else []
+    bucket.fs.pipe("/b/m0.zarr/zarr.json", b"{" if broken == "unreadable" else json.dumps(doc).encode())
+    got = plan.run(members)
+    assert set(got) == {"m1"}  # m0 is resolved on its elements, as before
+    assert "m0" in caplog.text
+
+
+def test_an_allowed_large_member_is_not_stopped_when_it_is_opened(bucket, tmp_path, monkeypatch):  # noqa: F811
+    from sddb import LargeFetchError
+    from sddb.dataset import Dataset
+    from sddb.loader import _materialize
+
+    monkeypatch.setattr(_materialize, "_REMOTE", ("cnt://",))
+    monkeypatch.setattr("sddb.cohort._is_remote", lambda url: True)
+    monkeypatch.setattr("sddb._fetch.store_bytes", lambda *a: 60 * 10**9)
+    url = _upload(bucket, _visium(), tmp_path)
+    row = {"uid": "m0000", "zarr_url": url, "technology": V, "size_bytes": 60 * 10**9, "mpp": None}
+    member, roles = Dataset(pd.Series(row)), {"image": "^images/img$", "table": "^tables/t"}
+    with pytest.raises(LargeFetchError):
+        _materialize._local_store(member, roles)
+    with pytest.raises(LargeFetchError):
+        _materialize._mpps_before_fetch([member], roles, given={}, release=None)
+    _materialize._mpps_before_fetch([member], roles, given={}, release=None, max_fetch_gb=60)
+    assert (_materialize._local_store(member, roles, 60) / "images" / "img").is_dir()
+
+
+def test_materialize_and_the_mcp_tool_take_the_limit():
+    import inspect
+
+    from sddb.loader import materialize
+    from sddb.mcp import tools
+
+    assert "max_fetch_gb" in inspect.signature(materialize).parameters
+    assert [
+        f for f in vars(tools).values() if inspect.isfunction(f) and "max_fetch_gb" in inspect.signature(f).parameters
+    ]

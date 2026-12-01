@@ -224,7 +224,7 @@ def test_a_login_changes_nothing_but_the_options(world):
 _REAL = """
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("store", sys.argv[1])
-store = importlib.util.module_from_spec(spec); spec.loader.exec_module(store)
+store = importlib.util.module_from_spec(spec); sys.modules["store"] = store; spec.loader.exec_module(store)
 print(json.dumps(str(store.current_user_settings_file())))
 """
 ENVS = [{}, {"LAMIN_ENV": "prod"}, {"LAMIN_ENV": "staging"}, {"LAMIN_ENV": ""}, {"LAMIN_SETTINGS_DIR": "D"}]
@@ -247,4 +247,6 @@ def test_the_path_is_the_one_lamindb_setup_uses(tmp_path, monkeypatch, env):
         monkeypatch.delenv(name, raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    assert str(_access.login_file()) == json.loads(run.stdout)
+    assert str(_access.login_file()) == json.loads(
+        run.stdout.splitlines()[-1]
+    )  # a warning about the folder may precede it

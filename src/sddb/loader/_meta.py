@@ -69,7 +69,7 @@ def read_for_mpp(url: str, uid: str, *, spots: bool) -> Any:
     """``attrs``, ``images`` (transformations only) and, with ``spots``, ``tables`` (four obs columns) and ``shapes``.
 
     The names are those of a SpatialData, so that :func:`resolve_mpp` gives the same value, source or error. The files
-    are cached per uid.
+    are cached per uid and never looked at again: a uid names one version of a store, which doesn't change.
     """
     fs, root = _open_fs(url)
     nodes = _Nodes(fs, root, cache_dir() / "elements" / uid / f"{_store_stem(url)}.meta")
