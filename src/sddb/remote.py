@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 import fsspec
 import zarr
 
-from sddb import _fetch
+from sddb import _access, _fetch
 from sddb._cache import _local_path
 from sddb._cache import cache_dir as _cache_dir
 
@@ -22,7 +22,7 @@ _ELEMENT_KINDS = ("images", "labels", "points", "shapes", "tables")
 
 
 def storage_options(url: str) -> dict[str, Any]:
-    """Return fsspec storage options for anonymous read.
+    """Return fsspec storage options: anonymous, or the caller's Lamin login if the bucket refuses that.
 
     Parameters
     ----------
@@ -31,9 +31,15 @@ def storage_options(url: str) -> dict[str, Any]:
 
     Returns
     -------
-    ``{"anon": True}`` for S3, otherwise ``{}``.
+    ``{"anon": True}`` for S3 (with ``{"session": ...}`` for a bucket that refuses anonymous reads, see
+    :mod:`sddb._access`), otherwise ``{}``.
+
+    Raises
+    ------
+    BucketAccessError
+        If the bucket refuses anonymous reads and there is no login that may read it.
     """
-    return {"anon": True} if url.startswith("s3://") else {}
+    return _access.options(url) if url.startswith("s3://") else {}
 
 
 _PROXY = "https://aws.eu-central-1.lamin.ai/storage/s3/"
@@ -109,7 +115,7 @@ def open_sdata(
             _fetch.check_size([(zarr_url, None, exact)], max_fetch_gb)
         try:
             return read_zarr(_localize_to_cache(zarr_url, list(elements), _cache_dir(cache_dir)))
-        except (FileNotFoundError, ValueError, NotImplementedError, _fetch.LargeFetchError):
+        except (FileNotFoundError, ValueError, NotImplementedError, _fetch.LargeFetchError, _access.BucketAccessError):
             raise
         except Exception as e:
             raise FileNotFoundError(f"Cannot open SpatialData zarr at {zarr_url!r}: {e}") from e
@@ -131,7 +137,7 @@ def open_sdata(
                 local = _copy_to_cache(zarr_url, _cache_dir(cache_dir), max_fetch_gb)
             return read_zarr(local)
         return read_zarr(Path(zarr_url))
-    except (FileNotFoundError, _fetch.LargeFetchError):
+    except (FileNotFoundError, _fetch.LargeFetchError, _access.BucketAccessError):
         raise
     except Exception as e:
         raise FileNotFoundError(f"Cannot open SpatialData zarr at {zarr_url!r}: {e}") from e
@@ -389,6 +395,8 @@ def elements(zarr_url: str) -> dict[str, dict[str, Any]]:
     """
     try:
         root = _open_group(zarr_url)
+    except _access.BucketAccessError:
+        raise
     except Exception as e:
         raise FileNotFoundError(f"Cannot open SpatialData zarr at {zarr_url!r}: {e}") from e
     out: dict[str, dict[str, Any]] = {}
