@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 import platformdirs
 
+from sddb._fetch import LargeFetchError
 from sddb.catalog import Catalog, facet_values, resolve_facet_values
 from sddb.citations import citation_entries
 from sddb.cohort import SpatialDataCohort
@@ -247,7 +248,13 @@ def download_tool(
             "note": "pass download=true to fetch into the server download dir",
         }
     dest = _download_dir()
-    manifest = res.download(dest, workers=workers)
+    try:
+        manifest = res.download(dest, workers=workers)
+    except LargeFetchError as err:  # the model can't pass max_fetch_gb, so the text must not suggest it
+        raise RuntimeError(
+            f"this would download {err.gb:,.1f} GB ({err.stores} stores), more than this server allows. The host pays for "
+            "every download. Narrow the filter; whoever runs the server can raise SDDB_MAX_FETCH_GB"
+        ) from None
     return {
         "manifest_path": str(dest / "manifest.json"),
         "dest": str(dest),

@@ -180,3 +180,14 @@ def test_a_store_of_an_older_client_does_not_count(cohort, tmp_path):
     c.download(tmp_path, max_fetch_gb=100)
     _fetch.forget(tmp_path / "u0.zarr")  # 0.2.0 wrote a manifest and no record
     c.download(tmp_path)
+
+
+def test_the_mcp_error_names_only_what_the_server_can_do(cohort, monkeypatch, tmp_path):
+    from sddb.mcp import tools
+
+    monkeypatch.setattr(tools, "_query", lambda *a, **k: cohort({"u0": 60 * GB}))
+    monkeypatch.setattr(tools, "_download_dir", lambda: tmp_path)
+    with pytest.raises(RuntimeError, match="60.0 GB.*SDDB_MAX_FETCH_GB") as err:
+        tools.download_tool(download=True)
+    assert "max_fetch_gb" not in str(err.value)
+    assert nothing_fetched()
