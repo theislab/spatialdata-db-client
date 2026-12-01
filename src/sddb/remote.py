@@ -171,9 +171,12 @@ def _copy_to_cache(zarr_url: str, dest_root: Path) -> Path:
         known = _fetch.record(final)
     if known is not None and known["files"] == files:
         return final
-    with _fetch.part_folder(final) as part:
-        _copy_store(zarr_url, part)
-        _fetch.install(part, final, zarr_url)
+    with _fetch.lock(final, f"fetching {final.name}", done=lambda: (_fetch.record(final) or {}).get("files") == files):
+        known = _fetch.record(final)  # another process may have finished it meanwhile
+        if known is None or known["files"] != files:
+            with _fetch.part_folder(final) as part:
+                _copy_store(zarr_url, part)
+                _fetch.install(part, final, zarr_url)
     return final
 
 
@@ -249,6 +252,21 @@ def _localize_to_cache(zarr_url: str, elements: list[str], dest_root: Path, dest
                 )
                 raise FileNotFoundError(f"element {rel!r} not in store {zarr_url!r}; {kind} present: {present}")
             files |= {f"{rel}/{f}": info for f, info in _fetch.listing(fs, srcdir).items()}
+    with _fetch.lock(dest, f"fetching {dest.name}", done=lambda: dest.exists() and not _missing(dest, paths)):
+        if not (dest.exists() and not _missing(dest, paths)):  # another process may have finished it meanwhile
+            _build_elements(fs, root, dest, zarr_url, files, kinds, paths)
+    return dest
+
+
+def _build_elements(
+    fs: Any,
+    root: str,
+    dest: Path,
+    zarr_url: str,
+    files: _fetch.Listing,
+    kinds: dict[str, list[tuple[str, str]]],
+    paths: list[str],
+) -> None:
     with _fetch.part_folder(dest) as tmp:
         _fetch.begin(tmp, zarr_url, files)
         _copy_meta(fs, root, tmp, ("zarr.json", ".zattrs", ".zgroup", ".zmetadata", "zmetadata"))
@@ -259,7 +277,6 @@ def _localize_to_cache(zarr_url: str, elements: list[str], dest_root: Path, dest
         _prune_consolidated(tmp, set(paths) | set(kinds))
         _assert_localized_complete(tmp, paths)
         _fetch.install_unrecorded(tmp, dest)
-    return dest
 
 
 def _close_region(fs: Any, root: str, paths: list[str]) -> list[str]:

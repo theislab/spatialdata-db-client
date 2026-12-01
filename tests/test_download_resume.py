@@ -342,46 +342,6 @@ def test_a_failed_manifest_write_keeps_the_old_one(bucket, tmp_path, monkeypatch
 # parallel processes
 
 
-def test_a_copy_another_process_is_building_is_not_touched(bucket, tmp_path):
-    busy = (
-        tmp_path
-        / f"u0.zarr.part-{_fetch._owned(tmp_path / 'u0.zarr').name.split('.part-')[1].split('-')[0]}-{os.getppid()}-1"
-    )
-    (busy / "tables").mkdir(parents=True)
-    (busy / "tables" / "x").write_text("theirs")
-    fetch(bucket, ["u0"], tmp_path)
-    assert (busy / "tables" / "x").read_text() == "theirs"
-    assert same(bucket, "u0", tmp_path)
-
-
-def test_a_dead_process_copy_is_taken_over(bucket, tmp_path):
-    bucket.cls.errors["b/u0.zarr/tables/t/2"] = [Kill()]
-    with pytest.raises(Kill):
-        fetch(bucket, ["u0"], tmp_path)
-    first = [n for n in bucket.cls.fetched if not n.endswith("/t/2")]
-    dead = subprocess.Popen([sys.executable, "-c", ""])
-    dead.wait()
-    host = _fetch._owned(tmp_path / "u0.zarr").name.split(".part-")[1].split("-")[0]
-    left = (tmp_path / "u0.zarr.part").rename(tmp_path / f"u0.zarr.part-{host}-{dead.pid}-1")
-    (left / _fetch._MARK).touch()
-    os.utime(left / _fetch._MARK, (time.time() - 10_000,) * 2)
-    _, got = fetch(bucket, ["u0"], tmp_path)
-    assert first
-    assert not set(got) & set(first)
-    assert same(bucket, "u0", tmp_path)
-
-
-@pytest.mark.parametrize(("age", "taken"), [(10, False), (10_000, True)])
-def test_a_copy_of_another_host_is_taken_over_only_when_it_stopped(bucket, tmp_path, age, taken):
-    other = tmp_path / "u0.zarr.part-elsewhere-1-1"
-    other.mkdir()
-    (other / _fetch._MARK).touch()
-    os.utime(other / _fetch._MARK, (time.time() - age,) * 2)
-    fetch(bucket, ["u0"], tmp_path)
-    assert other.exists() is not taken
-    assert same(bucket, "u0", tmp_path)
-
-
 def _in_process(root, go):
     """Runs in another process: fetch one local store into ``root``."""
     go.wait()
@@ -450,6 +410,9 @@ def test_sigkill_in_the_middle_of_a_repair_heals(tmp_path):
     run = subprocess.run([sys.executable, "-c", _REPAIR, str(src), str(dst)], check=False)
     assert run.returncode == -signal.SIGKILL
     assert not (dst / "u0.zarr/t/2").exists()
+    if not Path("/proc/self/ns/pid").exists():  # nothing proves the death here: as if five minutes had passed
+        for mark in (_fetch._lock_path(dst / "u0.zarr") / "owner", *dst.glob("u0.zarr.part-*/" + _fetch._MARK)):
+            os.utime(mark, (time.time() - 10_000,) * 2)
     out = m._fetch_all([("u0", str(src))], dst, None, 1)
     assert out.entries[0].status == "complete", out.entries[0].error
     assert _fetch.on_disk(dst / "u0.zarr") == _fetch.on_disk(src)
@@ -458,39 +421,131 @@ def test_sigkill_in_the_middle_of_a_repair_heals(tmp_path):
 # who owns a .part
 
 
-def _busy(tmp_path, pid, age, host=None):
-    host = host or _fetch._owned(tmp_path / "u0.zarr").name.split(".part-")[1].split("-")[0]
-    busy = tmp_path / f"u0.zarr.part-{host}-{pid}-1"
+def _busy(tmp_path, owner, age):
+    busy = tmp_path / f"u0.zarr.part-{owner.get('host')}-{owner.get('pid')}-1"
     (busy / "tables").mkdir(parents=True)
     (busy / "tables" / "x").write_text("theirs")
-    (busy / _fetch._MARK).touch()
+    (busy / _fetch._MARK).write_text(json.dumps(owner))
     os.utime(busy / _fetch._MARK, (time.time() - age,) * 2)
     return busy
 
 
-def test_a_live_owner_in_another_pid_namespace_is_left_alone(bucket, tmp_path):
-    dead = subprocess.Popen([sys.executable, "-c", ""])
-    dead.wait()  # same host, a pid nobody here can see: gone, or in another namespace; its heartbeat is fresh
-    busy = _busy(tmp_path, dead.pid, age=5)
-    fetch(bucket, ["u0"], tmp_path)
-    assert (busy / "tables" / "x").read_text() == "theirs"
+@pytest.fixture
+def proc(tmp_path_factory, monkeypatch):
+    """A /proc where boot id, pid namespace and the processes are what the test says."""
+    root = tmp_path_factory.mktemp("proc")
+    (root / "sys/kernel/random").mkdir(parents=True)
+    (root / "sys/kernel/random/boot_id").write_text("boot-1\n")
+    (root / "self/ns").mkdir(parents=True)
+    (root / "self/ns/pid").symlink_to("pid:[1]")
+
+    def start(pid, when):
+        (root / str(pid)).mkdir(exist_ok=True)
+        (root / str(pid) / "stat").write_text(f"{pid} (a) b) S " + " ".join(["0"] * 18) + f" {when} 0 0\n")
+
+    start(os.getpid(), 100)
+    monkeypatch.setattr(_fetch, "_PROC", root)
+    return SimpleNamespace(start=start, me=lambda **k: {**_fetch._identity(4711), "start": "50", **k})
+
+
+CASES = {  # owner's differences, processes of this host {pid: start}, heartbeat age, taken over?
+    "gone": ({}, {}, 5, True),
+    "pid reused": ({}, {4711: 99}, 5, True),
+    "alive": ({}, {4711: 50}, 5, False),
+    "alive but suspended": ({}, {4711: 50}, 10_000, False),
+    "another namespace, fresh": ({"ns": "pid:[2]"}, {}, 5, False),
+    "another namespace, stale": ({"ns": "pid:[2]"}, {}, 301, True),
+    "rebooted, fresh": ({"boot": "boot-0"}, {4711: 50}, 5, False),
+    "rebooted, stale": ({"boot": "boot-0"}, {4711: 50}, 301, True),
+    "another host, fresh": ({"host": "elsewhere"}, {4711: 50}, 299, False),
+    "another host, stale": ({"host": "elsewhere"}, {4711: 50}, 301, True),
+}
+
+
+@pytest.mark.parametrize("skew", [0, -5000, 5000])
+@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize("what", ["part", "lock"])
+def test_only_an_owner_that_is_gone_is_taken_over(bucket, tmp_path, monkeypatch, proc, what, case, skew):
+    diff, running, age, taken = CASES[case]
+    for pid, when in running.items():
+        proc.start(pid, when)
+    clock, real = [0.0], time.time
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("time.sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setenv("SDDB_LOCK_TIMEOUT", "60")
+    final, owner = tmp_path / "u0.zarr", proc.me(**diff)
+    theirs = _busy(tmp_path, owner, age) if what == "part" else _foreign_lock(final, age, owner)
+    monkeypatch.setattr("time.time", lambda: real() + skew)  # this host's clock is wrong, the file server's is not
+    out, got = fetch(bucket, ["u0"], tmp_path)
+    if taken:
+        assert same(bucket, "u0", tmp_path)
+        assert not theirs.exists()
+    else:  # no second copy, theirs is untouched, and the message names the holder
+        assert got == []
+        assert theirs.exists()
+        assert out.entries[0].status == "failed"
+        assert f"process 4711 on {owner['host']}" in out.entries[0].error
+
+
+def test_a_copy_whose_owner_stops_is_resumed_not_restarted(bucket, tmp_path, monkeypatch, proc):
+    bucket.cls.errors["b/u0.zarr/tables/t/2"] = [Kill()]
+    with pytest.raises(Kill):
+        fetch(bucket, ["u0"], tmp_path)
+    first = [n for n in bucket.cls.fetched if not n.endswith("/t/2")]
+    left = (tmp_path / "u0.zarr.part").rename(tmp_path / "u0.zarr.part-elsewhere-1-1")
+    (left / _fetch._MARK).write_text(json.dumps(proc.me(host="elsewhere")))
+    waits = []
+
+    def sleep(s):
+        waits.append(s)
+        if len(waits) == 4:  # its heartbeat has become old
+            os.utime(left / _fetch._MARK, (time.time() - 301,) * 2)
+
+    monkeypatch.setattr("time.sleep", sleep)
+    _, got = fetch(bucket, ["u0"], tmp_path)
+    assert len(waits) == 4
+    assert not set(got) & set(first)
     assert same(bucket, "u0", tmp_path)
 
 
-def test_a_live_owner_that_is_visible_is_left_alone_even_without_heartbeat(bucket, tmp_path):
-    busy = _busy(tmp_path, os.getppid(), age=10_000)
-    fetch(bucket, ["u0"], tmp_path)
-    assert (busy / "tables" / "x").read_text() == "theirs"
+_REQUEUE = """
+import os, signal, sys
+from pathlib import Path
+from fsspec.implementations.local import LocalFileSystem
+from sddb import cohort, manifest as m
+log, kill, real = Path(sys.argv[3]), int(sys.argv[4]), LocalFileSystem.get_file
+def get_file(self, rpath, lpath, **k):
+    n = len(log.read_text().split()) if log.exists() else 0
+    if n == kill:
+        Path(lpath).write_bytes(b"h")
+        os.kill(os.getpid(), signal.SIGKILL)
+    with open(log, "a") as f:
+        f.write(Path(rpath).name + "\\n")
+    return real(self, rpath, lpath, **k)
+LocalFileSystem.get_file = get_file
+if sys.argv[5] == "cache":
+    cohort._cached_store("u0", sys.argv[1], Path(sys.argv[2]))
+else:
+    assert m._fetch_all([("u0", sys.argv[1])], Path(sys.argv[2]), None, 1).entries[0].status == "complete"
+"""
 
 
-@pytest.mark.parametrize("skew", [-5000, 5000])
-@pytest.mark.parametrize(("age", "taken"), [(10, False), (10_000, True)])
-def test_staleness_uses_the_file_servers_clock(bucket, tmp_path, monkeypatch, skew, age, taken):
-    other = _busy(tmp_path, 1, age, host="elsewhere")
-    real = time.time
-    monkeypatch.setattr("time.time", lambda: real() + skew)  # this host's clock is wrong, the server's is not
-    fetch(bucket, ["u0"], tmp_path)
-    assert other.exists() is not taken
+@pytest.mark.skipif(not Path("/proc/self/ns/pid").exists(), reason="the proof that a process is gone needs /proc")
+@pytest.mark.parametrize("what", ["cache", "download"])
+def test_a_requeued_job_goes_on_at_once_and_fetches_every_file_once(tmp_path, what):
+    src, dst, log = tmp_path / "src.zarr", tmp_path / "out", tmp_path / "log"
+    for i in range(20):
+        (src / "t").mkdir(parents=True, exist_ok=True)
+        (src / "t" / str(i)).write_bytes(b"abc" * (i + 9))
+    args = [sys.executable, "-c", _REQUEUE, str(src), str(dst), str(log)]
+    for kill in (5, 12):  # killed twice, each time started again at once
+        assert subprocess.run([*args, str(kill), what], check=False).returncode == -signal.SIGKILL
+    begin = time.monotonic()
+    subprocess.run([*args, "-1", what], check=True, timeout=60)
+    assert time.monotonic() - begin < 30
+    assert sorted(log.read_text().split()) == sorted(str(i) for i in range(20))
+    assert _fetch.on_disk(dst / "u0.zarr") == _fetch.on_disk(src)
+    assert not [p.name for p in dst.iterdir() if ".part" in p.name or ".lock" in p.name]
 
 
 def test_the_longer_of_two_partial_copies_is_kept(bucket, tmp_path, monkeypatch):
@@ -522,3 +577,109 @@ def test_the_longer_of_two_partial_copies_is_kept(bucket, tmp_path, monkeypatch)
     fetch(bucket, ["u0"], tmp_path)
     assert (part / "x").stat().st_size == 200
     assert not list(tmp_path.glob("*.part-*"))
+
+
+# D: N processes fetch a store once
+
+_WORKER = """
+import sys, time
+from pathlib import Path
+from sddb import cohort, manifest as m, remote
+root, what = Path(sys.argv[1]), sys.argv[2]
+real = m._copy_store
+def slow(url, dest):
+    with open(root / "log", "a") as f:
+        f.write("1")
+    time.sleep(1.0)
+    real(url, dest)
+m._copy_store = slow
+src = str(root / "src" / "u0.zarr")
+if what == "cache":
+    cohort._cached_store("u0", src, root / "out")
+elif what == "url":
+    remote._copy_to_cache(src, root / "out")
+elif what == "download":
+    assert m._fetch_all([("u0", src)], root / "out", None, 1).entries[0].status == "complete"
+else:  # one store per process, one manifest
+    assert m._fetch_all([(what, src)], root / "out", None, 1).entries[0].status == "complete"
+"""
+
+
+def _source(tmp_path):
+    for i in range(5):
+        f = tmp_path / "src" / "u0.zarr" / "tables" / str(i)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x" * (i + 1))
+
+
+def _run(tmp_path, args):
+    jobs = [subprocess.Popen([sys.executable, "-c", _WORKER, str(tmp_path), a], stderr=subprocess.PIPE) for a in args]
+    for j in jobs:
+        _, err = j.communicate(timeout=120)
+        assert j.returncode == 0, err.decode()
+    return (tmp_path / "log").read_text()
+
+
+@pytest.mark.parametrize("what", ["cache", "url", "download"])
+def test_eight_processes_fetch_a_store_once(tmp_path, what):
+    _source(tmp_path)
+    assert _run(tmp_path, [what] * 8) == "1"
+    assert _fetch.on_disk(tmp_path / "out" / "u0.zarr") == _fetch.on_disk(tmp_path / "src" / "u0.zarr")
+    assert not [p.name for p in (tmp_path / "out").iterdir() if ".lock" in p.name or ".part" in p.name]
+
+
+def test_eight_processes_lose_no_manifest_entry(tmp_path):
+    _source(tmp_path)
+    _run(tmp_path, [f"s{i}" for i in range(8)])
+    assert listed(tmp_path / "out") == {f"s{i}": "complete" for i in range(8)}
+
+
+def _foreign_lock(final, age, owner=None):
+    path = _fetch._lock_path(final)
+    path.mkdir(parents=True)
+    (path / "owner").write_text(json.dumps(owner or {"host": "elsewhere", "pid": 4711}))
+    os.utime(path / "owner", (time.time() - age,) * 2)
+    return path
+
+
+def test_a_stale_lock_is_taken_over(bucket, tmp_path):
+    path = _foreign_lock(tmp_path / "u0.zarr", age=10_000)
+    fetch(bucket, ["u0"], tmp_path)
+    assert same(bucket, "u0", tmp_path)
+    assert not path.exists()
+
+
+def test_a_waiter_goes_on_when_the_holder_is_done(bucket, tmp_path, monkeypatch):
+    path, waits = _foreign_lock(tmp_path / "u0.zarr", age=5), []
+
+    def sleep(s):
+        waits.append(s)
+        if len(waits) == 3:
+            shutil.rmtree(path)
+
+    monkeypatch.setattr("time.sleep", sleep)
+    fetch(bucket, ["u0"], tmp_path)
+    assert waits == [2.0, 3.0, 4.5]
+    assert same(bucket, "u0", tmp_path)
+
+
+def test_an_error_releases_the_lock(bucket, tmp_path):
+    bucket.cls.errors["b/u0.zarr/zarr.json"] = [Kill()]
+    with pytest.raises(Kill):
+        fetch(bucket, ["u0"], tmp_path)
+    assert not _fetch._lock_path(tmp_path / "u0.zarr").exists()
+
+
+def test_an_orphaned_takeover_does_not_block(bucket, tmp_path):
+    path = _foreign_lock(tmp_path / "u0.zarr", age=10_000)
+    guard = path.with_name(path.name + ".takeover")
+    guard.mkdir()
+    os.utime(guard, (time.time() - 10_000,) * 2)
+    fetch(bucket, ["u0"], tmp_path)
+    assert same(bucket, "u0", tmp_path)
+
+
+def test_a_complete_store_takes_no_lock(bucket, tmp_path, monkeypatch):
+    cohort._cached_store("u0", bucket.urls["u0"], tmp_path)
+    monkeypatch.setattr(_fetch, "lock", lambda *a, **k: pytest.fail("a present store needs no lock"))
+    cohort._cached_store("u0", bucket.urls["u0"], tmp_path)

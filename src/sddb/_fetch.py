@@ -11,6 +11,7 @@ import errno
 import glob
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -30,9 +31,17 @@ Listing = dict[str, list[Any]]  # relative path -> [size, etag]; either is None 
 _TRIES = 6  # per round of missing files; a round that fetches something starts the count again
 _BATCH = 1000  # files per fsspec call: what a kill loses at most is the files in flight
 _HEARTBEAT = 30.0  # seconds between two marks of a running copy
-_STALE = 900.0  # a copy of another host without a mark for this long is taken over
+_STALE = 300.0  # an owner that can't be proved dead counts as gone after this long without a mark
+_PROC = Path("/proc")
 _SOURCE = ".sddb-part.json"
 _MARK = ".sddb-alive"
+
+
+logger = logging.getLogger(__name__)
+
+
+class LockTimeout(TimeoutError):
+    """Another process held a store longer than ``SDDB_LOCK_TIMEOUT``."""
 
 
 class StoreChanged(OSError):
@@ -168,28 +177,52 @@ def server_time(folder: Path) -> float:
         Path(probe).unlink(missing_ok=True)
 
 
-def _abandoned(part: Path, final: Path, now: float) -> bool:
-    """Whether the owner of ``part`` is gone: no heartbeat for 15 minutes, and no process with its pid on this host.
-
-    A pid that can't be seen proves nothing (the owner may run in another pid namespace), so the heartbeat decides.
-    """
-    host, _, rest = part.name.removeprefix(f"{final.name}.part-").partition("-")
-    pid = rest.partition("-")[0]
+def _identity(pid: int) -> dict[str, Any]:
+    """Who process ``pid`` of this host is: pid alone can be reused, and means nothing in another pid namespace."""
     try:
-        mark = part / _MARK
-        if now - (mark if mark.exists() else part).stat().st_mtime <= _STALE:
-            return False
-    except OSError:
-        return False
-    if pid.isdigit() and host == _host():
-        try:
-            os.kill(int(pid), 0)
-        except ProcessLookupError:
-            return True
-        except PermissionError:
-            pass
-        return False
+        boot = (_PROC / "sys/kernel/random/boot_id").read_text().strip()
+        namespace = os.readlink(_PROC / "self/ns/pid")
+    except OSError:  # no /proc, e.g. macOS
+        boot = namespace = None
+    return {"host": _host(), "pid": pid, "boot": boot, "ns": namespace, "start": _start_time(pid)}
+
+
+def _start_time(pid: int) -> str | None:
+    """When ``pid`` started, in clock ticks after boot; None if there is no such process or no /proc."""
+    try:
+        return (_PROC / str(pid) / "stat").read_text().rpartition(")")[2].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+def _alive(owner: Any) -> bool | None:
+    """Whether the process that wrote ``owner`` still runs: True or False if that can be proved here, else None."""
+    if not isinstance(owner, dict) or not isinstance(owner.get("pid"), int):
+        return None
+    here = _identity(owner["pid"])
+    if owner.get("host") != here["host"] or owner.get("boot") != here["boot"] or owner.get("ns") != here["ns"]:
+        return None
+    if here["boot"] is not None:
+        return here["start"] is not None and here["start"] == owner.get("start")
+    try:
+        os.kill(owner["pid"], 0)
+    except ProcessLookupError:
+        return None  # no /proc to tell whether this is the owner's namespace
+    except PermissionError:
+        pass
     return True
+
+
+def _abandoned(mark: Path) -> bool:
+    """Whether the owner that writes ``mark`` is gone: proved, or (if it can't be) no heartbeat for five minutes."""
+    folder = mark.parent
+    try:
+        alive = _alive(read_json(mark))
+        if alive is not None:
+            return not alive
+        return server_time(folder.parent) - (mark if mark.exists() else folder).stat().st_mtime > _STALE
+    except OSError:
+        return False  # it went away meanwhile
 
 
 @contextmanager
@@ -200,9 +233,12 @@ def part_folder(final: Path) -> Iterator[Path]:
     """
     final.parent.mkdir(parents=True, exist_ok=True)
     mine, free = _owned(final), final.with_name(f"{final.name}.part")
-    others = [p for p in sorted(final.parent.glob(f"{glob.escape(final.name)}.part-*")) if p != mine]
-    now = server_time(final.parent) if others else 0.0
-    old = [p for p in others if _abandoned(p, final, now)]
+    pattern = f"{glob.escape(final.name)}.part-*"
+    others = [p for p in sorted(final.parent.glob(pattern)) if p != mine and not p.name.endswith(".old")]
+    wait = _Wait()
+    while not free.exists() and (busy := [p for p in others if p.exists() and not _abandoned(p / _MARK)]):
+        wait(f"the copy {busy[0].name}", read_json(busy[0] / _MARK), "building it")  # resume it, never start a second
+    old = [p for p in others if _abandoned(p / _MARK)]
     for candidate in (free, *old):
         try:
             os.rename(candidate, mine)  # atomic: only one process gets it
@@ -211,8 +247,8 @@ def part_folder(final: Path) -> Iterator[Path]:
             continue
     mine.mkdir(exist_ok=True)
     stop = threading.Event()
-    beat = threading.Thread(target=_beat, args=(mine, stop), daemon=True)
-    (mine / _MARK).touch()
+    beat = threading.Thread(target=_beat, args=(mine / _MARK, stop), daemon=True)
+    (mine / _MARK).write_text(json.dumps(_identity(os.getpid())))
     beat.start()
     try:
         yield mine
@@ -226,15 +262,21 @@ def part_folder(final: Path) -> Iterator[Path]:
         beat.join()
 
 
+def _fetched(part: Path) -> int | None:
+    """Bytes of the store's files in ``part``; None if there is no file yet."""
+    files = {r: n for r, n in on_disk(part).items() if r not in (_MARK, _SOURCE)}
+    return sum(files.values()) if files else None
+
+
 def _give_back(mine: Path, free: Path) -> None:
     """Leave the interrupted copy ``mine`` as ``free``; if another process left one meanwhile, keep the larger."""
     try:
-        size = sum(on_disk(mine).values()) if any(p.name not in (_MARK, _SOURCE) for p in mine.iterdir()) else 0
-        if size == 0:
+        size = _fetched(mine)
+        if size is None:
             shutil.rmtree(mine)  # nothing was fetched: nothing to go on with
         elif not free.exists():
             os.rename(mine, free)
-        elif size > sum(on_disk(free).values()):
+        elif size > (_fetched(free) or 0):
             aside = free.with_name(f"{mine.name}.old")
             os.rename(free, aside)
             os.rename(mine, free)
@@ -245,12 +287,97 @@ def _give_back(mine: Path, free: Path) -> None:
         shutil.rmtree(mine, ignore_errors=True)  # lost the race for ``free``
 
 
-def _beat(part: Path, stop: threading.Event) -> None:
+def _beat(mark: Path, stop: threading.Event) -> None:
     while not stop.wait(_HEARTBEAT):
         try:
-            os.utime(part / _MARK)
+            os.utime(mark)
         except OSError:
             return
+
+
+# ---- one fetch for several processes
+
+
+def _lock_path(final: Path) -> Path:
+    return final.with_name(f"{final.name}.lock")
+
+
+class _Wait:
+    """Sleeps between looks at someone else's work, longer each time, and gives up after ``SDDB_LOCK_TIMEOUT``."""
+
+    def __init__(self, first: float = 2.0, *, tell: bool = True) -> None:
+        self.next, self.told, self.start = first, not tell, time.monotonic()
+        self.limit = float(os.environ.get("SDDB_LOCK_TIMEOUT") or "inf")
+
+    def __call__(self, thing: str, owner: Any, what: str) -> None:
+        owner = owner if isinstance(owner, dict) else {}
+        holder = f"process {owner.get('pid', '?')} on {owner.get('host', '?')}"
+        if time.monotonic() - self.start > self.limit:
+            raise LockTimeout(
+                f"{thing} is held by {holder}, which is {what}; waited {self.limit:g} s (SDDB_LOCK_TIMEOUT)"
+            )
+        if not self.told:
+            logger.info(f"waiting for {holder}, which is {what}")
+            self.told = True
+        time.sleep(self.next)
+        self.next = min(self.next * 1.5, 30.0)
+
+
+def _take_over(path: Path) -> None:
+    """Remove the stale lock ``path``; of several waiters that see it, one does."""
+    guard = path.with_name(path.name + ".takeover")
+    try:
+        os.mkdir(guard)
+    except FileExistsError:
+        try:
+            if server_time(path.parent) - guard.stat().st_mtime > _STALE:
+                os.rmdir(guard)  # its maker was killed between the two lines below
+        except OSError:
+            pass
+        return
+    try:
+        if _abandoned(path / "owner"):  # still: a faster one may have removed it and a new holder made its own
+            shutil.rmtree(path, ignore_errors=True)
+    finally:
+        os.rmdir(guard)
+
+
+@contextmanager
+def lock(
+    final: Path, what: str, *, done: Callable[[], bool] = lambda: False, wait: float = 2.0, tell: bool = True
+) -> Iterator[None]:
+    """Hold ``<name>.lock``, waiting for another holder. A folder, because mkdir is atomic where flock may not work.
+
+    Waits without limit unless ``SDDB_LOCK_TIMEOUT`` (seconds) is set; then raises TimeoutError naming the holder.
+    """
+    path = _lock_path(final)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    waiting = _Wait(wait, tell=tell)
+    while True:
+        try:
+            os.mkdir(path)
+            break
+        except FileExistsError:
+            pass
+        if _abandoned(path / "owner"):
+            _take_over(path)
+            if not path.exists():
+                continue
+        waiting(str(path), read_json(path / "owner"), what)
+        if done():  # the holder finished it: N waiters need not queue for a lock to find that out
+            yield
+            return
+    mark, stop = path / "owner", threading.Event()
+    beat = threading.Thread(target=_beat, args=(mark, stop), daemon=True)
+    try:
+        mark.write_text(json.dumps(_identity(os.getpid())))
+        beat.start()
+        yield
+    finally:
+        stop.set()
+        if beat.ident is not None:
+            beat.join()
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def install(part: Path, final: Path, url: str, *, replace: bool = True) -> dict[str, int]:
@@ -307,6 +434,12 @@ def _record(final: Path, url: str, have: dict[str, int], etags: Listing) -> None
     path.parent.mkdir(exist_ok=True)
     files = {r: [size, (etags.get(r) or [None, None])[1]] for r, size in have.items()}
     write_atomic(path, json.dumps({"url": url, "files": files}))
+
+
+def complete(final: Path, url: str) -> bool:
+    """Whether the record of ``final`` is of ``url`` and every file it lists is on disk with its size."""
+    known = record(final)
+    return known is not None and known["url"] == url and not _lacking(known["files"], on_disk(final))
 
 
 def forget(final: Path) -> None:

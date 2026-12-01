@@ -79,9 +79,11 @@ def _cached_store(uid: str, url: str, root: Path) -> Path:
     final = root / f"{uid}.zarr"
     if final.is_dir():
         return final
-    with _fetch.part_folder(final) as part:
-        _copy_store(url, part)
-        _fetch.install(part, final, url, replace=False)
+    with _fetch.lock(final, f"fetching {final.name}", done=final.is_dir):
+        if not final.is_dir():  # another process may have finished it meanwhile
+            with _fetch.part_folder(final) as part:
+                _copy_store(url, part)
+                _fetch.install(part, final, url, replace=False)
     return final
 
 

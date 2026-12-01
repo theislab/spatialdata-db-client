@@ -244,11 +244,12 @@ def _fetch_all(
         start = time.monotonic()
         if not now and start - last[0] < 20 * last[1]:  # a large manifest is not rewritten for every store
             return
-        ours = {u for u, _ in pairs}
-        others = [e for e in (Manifest.read(mpath).entries if mpath.exists() else []) if e.uid not in ours]
-        pending = [by_uid.get(u) or prev.get(u) for u, _ in pairs]  # not reached yet: what the last run recorded
-        manifest.entries = [*others, *(e for e in pending if e is not None)]
-        manifest.write(mpath)
+        with _fetch.lock(mpath, "writing the manifest", wait=0.05, tell=False):
+            ours = {u for u, _ in pairs}
+            others = [e for e in (Manifest.read(mpath).entries if mpath.exists() else []) if e.uid not in ours]
+            pending = [by_uid.get(u) or prev.get(u) for u, _ in pairs]  # not reached yet: what the last run recorded
+            manifest.entries = [*others, *(e for e in pending if e is not None)]
+            manifest.write(mpath)
         last[:] = [time.monotonic(), time.monotonic() - start]
 
     def sha_of(uid: str) -> str | None:
@@ -265,6 +266,10 @@ def _fetch_all(
 
     def copied(uid: str, url: str) -> dict[str, int]:
         final = root / f"{uid}.zarr"
+        with _fetch.lock(final, f"fetching {final.name}", done=lambda: _fetch.complete(final, url)):
+            return checked_or_copied(uid, url, final)
+
+    def checked_or_copied(uid: str, url: str, final: Path) -> dict[str, int]:
         if final.is_dir() and uid not in partial and not other_url(uid, url):
             if (files := _fetch.repair(url, final, sha_of(uid), storage_options)) is not None:
                 return files
@@ -334,7 +339,7 @@ def _localize_all(
 
     def record(uid: str, entry: ManifestEntry | None) -> None:
         """Replace (or with ``None`` drop) the manifest entry for ``uid``."""
-        with lock:
+        with lock, _fetch.lock(mpath, "writing the manifest", wait=0.05, tell=False):
             m = Manifest.read(mpath) if mpath.exists() else Manifest("", None, [])
             m.generated_at = datetime.now(UTC).isoformat()
             m.catalog_release = release or m.catalog_release
