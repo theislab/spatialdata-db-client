@@ -30,7 +30,7 @@ def test_stats_from_frame():
     assert s["n_studies"] == "3"
     assert s["n_organisms"] == "2"
     assert s["n_Xenium"] == "2"
-    assert s["example_Xenium"] == "[A small](https://spatialdata-db-web.pages.dev/datasets/small/)"
+    assert s["example_Xenium"] == f"[A small]({cs.SITE_URL}/datasets/small/)"
 
 
 def test_unknown_technology_listed():
