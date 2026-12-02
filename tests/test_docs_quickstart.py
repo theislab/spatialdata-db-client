@@ -7,8 +7,10 @@ import pytest
 from sddb import Catalog
 
 _ROOT = Path(__file__).parent.parent
-# The release the install instructions pin. To bump: replace the old tag in README.md and docs/, then change this line.
-ALPHA_TAG = "v0.1.5"
+# The release the install instructions pin. To bump: replace the old tag in README.md and docs/*.md, then change this line.
+ALPHA_TAG = "v0.2.0"
+# The tutorial notebooks keep the release they were run with (docs/tutorials/index.md says which).
+TUTORIAL_TAG = "v0.1.5"
 
 
 def test_quickstart_api_exists():
@@ -25,7 +27,7 @@ def test_quickstart_api_exists():
 
 
 def test_install_pins_use_one_tag():
-    files = [_ROOT / "README.md", *(_ROOT / "docs").rglob("*.md"), *(_ROOT / "docs").rglob("*.ipynb")]
+    files = [_ROOT / "README.md", *(_ROOT / "docs").rglob("*.md")]
     files = [f for f in files if "_build" not in f.parts and "superpowers" not in f.parts]
     tags = {
         (f.relative_to(_ROOT).as_posix(), tag)
@@ -35,6 +37,13 @@ def test_install_pins_use_one_tag():
     found = {(path, a or b) for path, (a, b) in tags}
     assert found, "no pinned install line found"
     assert {t for _, t in found} == {ALPHA_TAG}, sorted(p for p in found if p[1] != ALPHA_TAG)
+
+
+def test_tutorials_name_the_release_they_ran_with():
+    notebooks = sorted((_ROOT / "docs" / "tutorials").glob("*.ipynb"))
+    tags = {t for nb in notebooks for t in re.findall(r"spatialdata-db-client@(v[\d.]+\d)", nb.read_text())}
+    assert tags <= {TUTORIAL_TAG}, tags
+    assert f"client {TUTORIAL_TAG}" in (_ROOT / "docs" / "tutorials" / "index.md").read_text()
 
 
 def test_citation_cff_is_valid():

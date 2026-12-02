@@ -8,6 +8,10 @@ spatialdata-db is a catalog of public spatial omics datasets, from Visium and Xe
 Each dataset is converted to a SpatialData Zarr store, described by one row of the catalog and registered in the Lamin instance [scverse/spatialdata-db](https://lamin.ai/scverse/spatialdata-db).
 {{ catalog_line }} You can browse every dataset and collection on the [website]({{ site_url }}). The [Data overview](intro/data-overview.md) describes what the collection contains, how a dataset is organized and which licenses apply.
 
+:::{note}
+Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
+:::
+
 This Python client queries the catalog by technology, tissue, organism, gene or free text and loads the datasets you pick as `SpatialData` objects.
 It builds cohorts of datasets that you can freeze, split by study and turn into training data, and it collects the citations of the studies they come from.
 The `sddb-cli` command and the `sddb-mcp` server give the shell and AI agents the same queries and downloads.
@@ -29,19 +33,19 @@ The `sddb-cli` command and the `sddb-mcp` server give the shell and AI agents th
 
 :::{tab-item} pip
 ```bash
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 :::
 
 :::{tab-item} uv
 ```bash
-uv pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+uv pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 :::
 
 ::::
 
-This installs the alpha release, v0.1.5. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.1.5`.
+This installs the alpha release, v0.2.0. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.2.0`.
 
 The client needs Python 3.12 or newer. It is not on PyPI yet, so install it from GitHub.
 
@@ -141,6 +145,8 @@ tutorials/04_citations_and_licences
 
 use_cases/training_cohort
 use_cases/visium_atlas/visium-atlas
+use_cases/loader_atera
+use_cases/loader_training
 ```
 
 ```{toctree}

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 _ROLLING_SUFFIX = "/catalog-latest/catalog.parquet"
 _RELEASE_BASE = "https://github.com/theislab/spatialdata-db-client/releases/download"
 DEFAULT_CATALOG_URL = _RELEASE_BASE + _ROLLING_SUFFIX
-SITE_URL = "https://spatialdata-db-web.pages.dev"  # the DB website; dataset pages are SITE_URL/datasets/<slug>/
+SITE_URL = "https://www.spatialdata-db.com"  # the DB website; dataset pages are SITE_URL/datasets/<slug>/
 _FUZZY_CUTOFF = 88
 _RANGE_OPS = {"gte": operator.ge, "gt": operator.gt, "lte": operator.le, "lt": operator.lt}
 _SUGGEST_CUTOFF = 70
@@ -412,7 +412,7 @@ class Catalog:
             was itself matched, so failed rows do not survive a ``search``.
         expressing
             Gene symbol or Ensembl id, or a list of them; keep datasets where they are expressed (see
-            ``genes.where_expressed``). The first use downloads the gene index (~900 MB, cached).
+            ``genes.where_expressed``). The first use downloads the gene index (about 1.3 GB, cached).
         mode
             With several ``expressing`` genes: ``"all"`` (default, AND) or ``"any"`` (union).
         min_fraction
@@ -488,7 +488,7 @@ class Catalog:
             hits = self.search(search)
             matched = hits.matched or None
             keep &= df["uid"].isin(hits.to_df()["uid"])
-        if expressing is not None and keep.any():  # skip the ~900 MB gene index when nothing is left to filter
+        if expressing is not None and keep.any():  # skip the 1.3 GB gene index when nothing is left to filter
             member = self.genes.where_expressed(expressing, mode=mode, min_fraction=min_fraction, validation=None)
             keep &= df["uid"].isin(set(member.to_df()["uid"]))
         params: dict[str, Any] = {

@@ -4,8 +4,12 @@ The package installs two commands: `sddb-cli`, a thin command line over the cata
 [Model Context Protocol](https://modelcontextprotocol.io) server that lets an agent such as Claude query the
 same catalog.
 
+:::{note}
+Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
+:::
+
 ```
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 
 ## sddb-cli
@@ -28,7 +32,7 @@ gA0atNHp50LE7usk0000  Visium      human     lung    5218
 B1pHBGo66lQ15oil0000  Visium      human     lung    13002
 KI3j6VpkjaVwuPPY0000  Visium      human     lung    5388
 ```
-Each match has a page on the DB site, e.g., [`PntNMJy70YLUP8eq0000`](https://spatialdata-db-web.pages.dev/datasets/visium-spatial-gene-expression-lung-pntnmjy70ylup8eq0000/).
+Each match has a page on the DB site, e.g., [`PntNMJy70YLUP8eq0000`]({{ site_url }}/datasets/visium-spatial-gene-expression-lung-pntnmjy70ylup8eq0000/).
 
 Other options: `--assay`, `--disease`, `--tier`, `--source` (the `study_id` prefix, such as `geo`, `hest` or
 `10x`), `--preservation-method`, `--hne-image/--no-hne-image`, `--redistributable/--no-redistributable`, `--search`,
@@ -75,7 +79,7 @@ $ sddb-cli download --collection <slug> --dest ./data
 data/manifest.json
 ```
 
-Pass uids or `--collection`, not both. `--workers` sets the number of parallel downloads. A summary line goes to stderr when the download finishes, so stdout still holds only the manifest path. The store ([`h1okQyQN4GJd0I1l0000`](https://spatialdata-db-web.pages.dev/datasets/visium-spatial-gene-expression-trunk-h1okqyqn4gjd0i1l0000/)) lands in `./data/h1okQyQN4GJd0I1l0000.zarr`.
+Pass uids or `--collection`, not both. `--workers` sets the number of parallel downloads. A summary line goes to stderr when the download finishes, so stdout still holds only the manifest path. The store ([`h1okQyQN4GJd0I1l0000`]({{ site_url }}/datasets/visium-spatial-gene-expression-trunk-h1okqyqn4gjd0i1l0000/)) lands in `./data/h1okQyQN4GJd0I1l0000.zarr`.
 
 
 ### viewer-url
@@ -87,13 +91,13 @@ downloaded.
 $ sddb-cli viewer-url xVK6T0rajFTgOKci0000
 https://www.merfisheyes.com/spatialdata-viewer/from-s3?url=https%3A%2F%2Fscverse-spatial-eu-central-1.s3.eu-central-1.amazonaws.com%2F.lamindb%2FxVK6T0rajFTgOKci.zarr
 ```
-Dataset: [`xVK6T0rajFTgOKci0000`](https://spatialdata-db-web.pages.dev/datasets/visium-hd-bone-element-xvk6t0rajftgokci0000/).
+Dataset: [`xVK6T0rajFTgOKci0000`]({{ site_url }}/datasets/visium-hd-bone-element-xvk6t0rajftgokci0000/).
 
 ### genes
 
 List datasets that express all the given genes (symbols or Ensembl ids). With one gene, datasets are ranked by
 the fraction of observations in which it is detected. The first call downloads the cross-dataset gene index
-(about 900 MB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB
+(about 1.3 GB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB
 of memory and takes about 15 seconds.
 
 ```
@@ -103,7 +107,7 @@ EVTMdgu8thDMETSm0000  1                      3.807e+04     pass               si
 S6yC0WUFUl8bFH5y0000  0.9997                 1.929e+05     pass               bronze
 7nANAXEEhj6WHiCU0000  0.9997                 2.63e+05      pass               bronze
 ```
-Datasets: [`EVTMdgu8thDMETSm0000`](https://spatialdata-db-web.pages.dev/datasets/visium-spatial-gene-expression-intestine-evtmdgu8thdmetsm0000/), [`S6yC0WUFUl8bFH5y0000`](https://spatialdata-db-web.pages.dev/datasets/visium-spatial-gene-expression-small-intestine-s6yc0wuful8bfh5y0000/), [`7nANAXEEhj6WHiCU0000`](https://spatialdata-db-web.pages.dev/datasets/visium-spatial-gene-expression-small-intestine-7nanaxeehj6whicu0000/).
+Datasets: [`EVTMdgu8thDMETSm0000`]({{ site_url }}/datasets/visium-spatial-gene-expression-intestine-evtmdgu8thdmetsm0000/), [`S6yC0WUFUl8bFH5y0000`]({{ site_url }}/datasets/visium-spatial-gene-expression-small-intestine-s6yc0wuful8bfh5y0000/), [`7nANAXEEhj6WHiCU0000`]({{ site_url }}/datasets/visium-spatial-gene-expression-small-intestine-7nanaxeehj6whicu0000/).
 
 `genes` defaults to `--validation all`, so datasets that failed validation are included. Pass `--validation pass` to exclude them. To restrict by tier, use `sddb-cli query --tier ...` or `Catalog().query(tier=...)`.
 
@@ -123,7 +127,7 @@ A study without an entry in the published `citations.bib` gets a fallback entry 
 The MCP server speaks stdio and exposes the catalog to an agent. Install the extra:
 
 ```
-pip install "spatialdata-db[mcp] @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+pip install "spatialdata-db[mcp] @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 
 ### Claude Desktop

@@ -2,7 +2,6 @@ import sys
 from importlib.metadata import version as _version
 from pathlib import Path
 
-from sddb._catalog_schema import CATALOG_COLUMNS, DERIVED_COLUMNS, FACETS, RANGE_COLUMNS
 
 sys.path.insert(0, str(Path(__file__).parent / "_ext"))
 from catalog_stats import SITE_URL, fill_code_examples, load_stats, warn_if_unavailable, with_defaults
@@ -11,16 +10,6 @@ from scverse_doc.config import DEFAULTS
 from scverse_doc.registry import intersphinx
 
 
-def _write_catalog_columns() -> None:
-    rows = ["| Column | Dtype | Facet | Range |", "|---|---|---|---|"]
-    for col, dtype in {**CATALOG_COLUMNS, **DERIVED_COLUMNS}.items():
-        rows.append(
-            f"| `{col}` | `{dtype}` | {'yes' if col in FACETS else ''} | {'yes' if col in RANGE_COLUMNS else ''} |"
-        )
-    (Path(__file__).parent / "reference" / "_catalog_columns.md").write_text("\n".join(rows) + "\n")
-
-
-_write_catalog_columns()
 (Path(__file__).parent / "reference" / "_cli.md").write_text(cli_markdown())
 
 project = "spatialdata-db"
@@ -35,7 +24,7 @@ exclude_patterns = [
     "design",
     "superpowers",
     "**/.pixi",
-    "reference/_catalog_columns.md",
+    "reference/_catalog_dictionary.md",
     "reference/_cli.md",
     "primers/*/STORY_DRAFT.md",  # the page text and its sources, read by export_hero.py, not a docs page
 ]

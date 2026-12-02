@@ -6,10 +6,14 @@ Every column of the catalog schema. "Facet" columns are categorical filters (`Ca
 
 - A string facet value is first looked up as given in that column of the whole catalog. If it is not there, case, spaces, hyphens and underscores are ignored. Since schema 3, `technology` holds a vendor-prefixed id such as `10x_visium`, `10x_visium_hd`, `10x_xenium` or `vizgen_merscope` (labels in the release's `technology.json`, see `Catalog().technologies()`). A `technology` value may also be an `assay` label (`technology="10x Xenium"` selects `10x_xenium`) or the id without its vendor prefix, which is the schema-2 name (`technology="Visium"` selects `10x_visium`, `"VisiumHD"` selects `10x_visium_hd`, `"Merscope"` selects `vizgen_merscope`). A value that still does not resolve raises `ValueError` with the closest known value ("did you mean '10x_xenium'?"). A known value that matches nothing after the other filters gives an empty cohort.
 - `hne_image` and `if_image` take `True` or `False`. A null value means unknown and matches neither.
-- `source` is the lowercased `study_id` prefix before ":". In the 2026-10-28 catalog (6087 datasets) the values are `geo` (4113), `hest` (1070), `10x` (175), `abc` (115), `bia` (4), `metaspace` (3), `bruker` (3), `doi` (2) and `figshare` (2). 600 datasets have no `study_id`, so their source is null.
-- `query(redistributable=True)` keeps datasets whose license is known and allows redistribution (`license_redistributable` is true and `license_unknown` is false). `redistributable=False` keeps the rest, including every dataset with an unknown license, where false means the terms are not known. Every dataset in the catalog is served, whatever its license.
+- `source` is the lowercased `study_id` prefix before ":". In the 2026-11-26 catalog the most common values are `geo` (6,237), `bia` (4,341), `zenodo` (1,236) and `doi` (1,052). Five datasets have no `study_id`, so their source is null.
+- `query(redistributable=True)` keeps datasets whose license is known and allows redistribution (`license_redistributable` is true and `license_unknown` is false). `redistributable=False` keeps the rest, including every dataset with an unknown license, where false means the terms are not known. Every dataset is listed in the catalog, whatever its license, and downloads are paused at the moment.
 
-```{include} _catalog_columns.md
+## All columns
+
+The table lists every column of the catalog schema with its meaning and type. "Filled in" counts the datasets that have a value in the 2026-11-26 release, which has 16,564 datasets. The examples come from the Xenium dataset `7q6h5acppM7SuuOq0000`, or from another dataset where that one has no value. "Filter" says how `Catalog.query` filters the column. The table is written by `docs/scripts/catalog_dictionary.py`.
+
+```{include} _catalog_dictionary.md
 ```
 
 ## Quality columns
