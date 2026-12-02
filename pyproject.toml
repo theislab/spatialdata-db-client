@@ -62,7 +62,7 @@ doc = [ "scverse-doc[full]>=0.3,<0.4", "ipykernel", "ipywidgets", "nbconvert" ]
 [tool.uv.sources]
 # spatialbatch is not on PyPI: uv (docs job, readthedocs) resolves it from git, at the commit the loader job installs
 # (test.yaml). pip ignores this table.
-spatialbatch = { git = "https://github.com/timtreis/spatialbatch", rev = "cb23d0630ee5ce4f7411545a13326bfa9f0b5cac" }
+spatialbatch = { git = "https://github.com/timtreis/spatialbatch", rev = "c29b9efbf5791a2f335ccff8d093035992e5297b" }
 
 [tool.uv]
 # spatialbatch's own tool.uv.sources points annbatch at a sibling checkout (../annbatch), which uv follows for a git
