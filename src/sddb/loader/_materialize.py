@@ -10,7 +10,8 @@ import os
 import re
 import shutil
 import warnings
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -85,6 +86,7 @@ def materialize(
     slurm: Mapping[str, Any] | None = None,
     stores: Mapping[str, str | Path] | None = None,
     include_out_of_tissue: bool = False,
+    max_fetch_gb: float | None = None,
 ) -> Path:
     """Write every member of `cohort` as one dataset of a loader collection at `dest`, and validate it.
 
@@ -181,6 +183,9 @@ def materialize(
         Keep the rows that a member's ``obs["in_tissue"]`` marks as out of tissue (``False`` or ``0``). By default
         they are left out, as in :meth:`~sddb.SpatialDataCohort.to_anndata`; a member without the column keeps every
         row. A rerun must pass the value the written datasets ran with.
+    max_fetch_gb
+        Largest download of the members' elements allowed (default: ``SDDB_MAX_FETCH_GB``, or 50 GB), for the whole
+        cohort; more raises :class:`sddb.LargeFetchError` before any element is fetched.
     runner
         ``"local"`` runs in this process; ``"snakemake"`` runs the generated workflow with snakemake.
     executor
@@ -241,6 +246,7 @@ def materialize(
         allow_mixed_grids=allow_mixed_grids,
         stores=stores,
         include_out_of_tissue=include_out_of_tissue,
+        max_fetch_gb=max_fetch_gb,
     )
     if runner == "snakemake":
         del items  # each job opens its member again
@@ -263,6 +269,7 @@ def _prepare(
     allow_mixed_grids: bool,
     stores: Mapping[str, str | Path] | None = None,
     include_out_of_tissue: bool = False,
+    max_fetch_gb: float | None = None,
 ) -> tuple[dict[str, Any], dict[str, LoaderItem]]:
     """Check the cohort against `dest`, open the members not done and fix what every member must agree on.
 
@@ -320,15 +327,20 @@ def _prepare(
     for uid in done:
         contract = _contract(root[keys[uid]])
         mpps[uid], sources[uid] = contract.mpp_native, contract.mpp_source
+    early = _mpps_before_fetch(
+        [m for m in todo if str(m.uid) not in own], roles, given=given, release=release, max_fetch_gb=max_fetch_gb
+    )
     opened: dict[str, Any] = {}
     paths: dict[str, str | None] = {}
     for m in todo:
         uid = str(m.uid)
-        store = own.get(uid) or _local_store(m, roles)
+        store = own.get(uid) or _local_store(m, roles, max_fetch_gb)
         sdata = _read_store(store) if store is not None else m.to_sdata()
         paths[uid] = None if sdata.path is None else str(Path(sdata.path).absolute())
         image = resolve([f"images/{name}" for name in sdata.images], {"image": roles["image"]})["image"]
-        mpps[uid], sources[uid] = _defaults.resolve_mpp(m, sdata, image.split("/", 1)[1], given=given, release=release)
+        mpps[uid], sources[uid] = early.get(uid) or _defaults.resolve_mpp(
+            m, sdata, image.split("/", 1)[1], given=given, release=release
+        )
         opened[uid] = sdata
     grids = {
         uid: _contract(root[keys[uid]]).grid if uid in done else _grid(rasterize.mpp, mpps.get(uid)) for uid in uids
@@ -386,18 +398,79 @@ def _prepare(
     return json.loads(json.dumps(plan)), items
 
 
-def _local_store(member: Any, roles: Mapping[str, str]) -> Path | None:
+_REMOTE = ("s3://", "http://", "https://")
+
+
+def _mpps_before_fetch(
+    members: Sequence[Any],
+    roles: Mapping[str, str],
+    *,
+    given: Mapping[str, float | None],
+    release: str | None,
+    max_fetch_gb: float | None = None,
+) -> dict[str, tuple[float | None, str | None]]:
+    """The mpp and its source of each remote member, from metadata, so that a bad one is found before any download.
+
+    Also stops a cohort above the size limit (:class:`sddb.LargeFetchError`): the members are fetched one by one, and
+    each alone may be below it.
+    """
+    from sddb import _fetch
+    from sddb._access import BucketAccessError
+    from sddb._cache import cache_dir
+    from sddb._progress import _sizes
+    from sddb.dataset import Dataset
+    from sddb.loader import _meta
+    from sddb.remote import _cached_elements, storage_options
+
+    out: dict[str, tuple[float | None, str | None]] = {}
+    pending: list[tuple[str, int | None, Callable[[], int] | None]] = []
+    for m in members:
+        url = str(getattr(m, "zarr_url", "") or "")
+        if not (callable(getattr(m, "_local_store", None)) and callable(getattr(m, "resolve", None))):
+            continue
+        if not url.startswith(_REMOTE):
+            continue
+        uid, visium = str(m.uid), str(getattr(m, "technology", None)) == "10x_visium"
+        paths = sorted(m.resolve(dict(roles)).values())
+        size = _sizes(pd.DataFrame({"size_bytes": [getattr(m, "size_bytes", None)]}))[0] or None
+        # how another kind of member fetches isn't known: it counts by its size, but nothing is listed for it
+        counted = size is not None or isinstance(m, Dataset)
+        if counted and not _cached_elements(url, paths, cache_dir() / "elements" / uid):
+            pending.append((uid, size, partial(_fetch.store_bytes, url, storage_options(url), paths)))
+        meta, image = None, ""
+        if uid not in given and (visium or _defaults.catalog_mpp(m) is not None):
+            try:
+                meta = _meta.read_for_mpp(url, uid, spots=visium)
+                image = resolve([f"images/{name}" for name in meta.images], {"image": roles["image"]})["image"]
+            except BucketAccessError:
+                raise
+            except Exception as err:
+                logger.warning(
+                    f"{uid}: no mpp from the metadata alone ({type(err).__name__}: {err}); the elements are read"
+                )
+                continue
+        out[uid] = _defaults.resolve_mpp(m, meta, image.partition("/")[2], given=given, release=release)
+    _fetch.check_size(pending, max_fetch_gb)
+    return out
+
+
+def _local_store(member: Any, roles: Mapping[str, str], max_fetch_gb: float | None = None) -> Path | None:
     """The member's store on disk, ``None`` if it has none (it is opened with ``to_sdata``).
 
     A remote store is fetched with only the elements the roles select, plus the elements its table annotates
     (``sddb.remote._localize_to_cache``); a local store is opened in place, whole.
     """
+    from sddb.dataset import Dataset
+
     local = getattr(member, "_local_store", None)
     if not callable(local):
         return None
     url = str(getattr(member, "zarr_url", "") or "")
-    if callable(getattr(member, "resolve", None)) and url.startswith(("s3://", "http://", "https://")):
-        return Path(local(sorted(member.resolve(dict(roles)).values())))
+    if callable(getattr(member, "resolve", None)) and url.startswith(_REMOTE):
+        paths = sorted(member.resolve(dict(roles)).values())
+        if isinstance(member, Dataset):  # only its method knows the limit
+            return Path(local(paths, max_fetch_gb=max_fetch_gb))
+        return Path(local(paths))
     return Path(local())
 
 

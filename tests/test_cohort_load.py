@@ -30,7 +30,7 @@ def test_to_list_caches_by_uid_and_reuses(cohort, tmp_path, monkeypatch):
     first = cohort.to_list()
     assert len(first) == 2
     assert "img" in first[0].images
-    assert sorted(p.name for p in (tmp_path / "cache" / "stores").iterdir()) == ["u10000.zarr", "u20000.zarr"]
+    assert sorted(p.name for p in (tmp_path / "cache" / "stores").glob("*.zarr")) == ["u10000.zarr", "u20000.zarr"]
     cohort.to_list()
     assert len(copies) == 2  # second call opens the cached stores, no copy
 
@@ -58,7 +58,7 @@ def test_download_progress_first_run_only(cohort, tmp_path, capsys):
 
 def test_dataset_to_sdata_shares_the_cohort_cache(cohort, tmp_path):
     cohort[0].to_sdata()
-    assert [p.name for p in (tmp_path / "cache" / "stores").iterdir()] == ["u10000.zarr"]
+    assert [p.name for p in (tmp_path / "cache" / "stores").glob("*.zarr")] == ["u10000.zarr"]
 
 
 def test_catalog_dataset(tmp_path):

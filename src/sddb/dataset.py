@@ -74,7 +74,13 @@ class Dataset:
             return None
         raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
 
-    def to_sdata(self, *, elements: list[str] | None = None, dest: str | Path | None = None) -> SpatialData:
+    def to_sdata(
+        self,
+        *,
+        elements: list[str] | None = None,
+        dest: str | Path | None = None,
+        max_fetch_gb: float | None = None,
+    ) -> SpatialData:
         """Open this dataset as SpatialData, fetched and cached like :meth:`SpatialDataCohort.to_list`.
 
         A remote store is copied once into the cache (keyed by full uid) and reused; a local store opens in
@@ -82,14 +88,14 @@ class Dataset:
         (``"kind/name"``) copies only those elements. Both together copy only those elements into
         ``dest/<uid>.zarr`` and record them in ``dest/manifest.json`` as a ``"partial"`` entry; a later
         ``download(dest)`` fetches the whole store. If ``dest`` already holds the complete store, ``elements``
-        opens it whole.
+        opens it whole. ``max_fetch_gb``: see :meth:`SpatialDataCohort.download`.
         """
         from sddb.cohort import SpatialDataCohort
 
         cohort = SpatialDataCohort(self._row.to_frame().T, source=self._source)
-        return cohort.to_list(elements=elements, dest=dest, workers=1)[0]
+        return cohort.to_list(elements=elements, dest=dest, workers=1, max_fetch_gb=max_fetch_gb)[0]
 
-    def _local_store(self, elements: Sequence[str] | None = None) -> Path:
+    def _local_store(self, elements: Sequence[str] | None = None, *, max_fetch_gb: float | None = None) -> Path:
         """The local path of the store, fetched into the cache like :meth:`to_sdata` if remote, not read.
 
         `elements` (``"kind/name"``) fetches only those, plus the elements their tables annotate; ``None`` the whole
@@ -98,7 +104,7 @@ class Dataset:
         from sddb.cohort import SpatialDataCohort
 
         cohort = SpatialDataCohort(self._row.to_frame().T, source=self._source)
-        return cohort._local_stores(None if elements is None else list(elements), None, 1)[0]
+        return cohort._local_stores(None if elements is None else list(elements), None, 1, max_fetch_gb)[0]
 
     def elements(self) -> dict[str, dict[str, Any]]:
         """Return element shapes/dtypes without loading data."""

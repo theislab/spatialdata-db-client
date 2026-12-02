@@ -160,6 +160,9 @@ def download(
     dest: Annotated[Path, typer.Option(help="Destination directory.")] = Path("."),
     catalog: _CatalogOpt = None,
     workers: Annotated[int, typer.Option(help="Parallel downloads.")] = 4,
+    max_fetch_gb: Annotated[
+        float | None, typer.Option(help="Largest download allowed, in GB (default: SDDB_MAX_FETCH_GB, or 50).")
+    ] = None,
 ) -> None:
     """Download datasets (by uid, or every member of --collection) to DEST and print the manifest path."""
     if bool(uids) == (collection is not None):
@@ -168,7 +171,7 @@ def download(
         cat = Catalog(catalog)
         cohort = cat.collection(collection) if collection is not None else _resolve(cat, uids or [])
         present = reusable(dest)
-        manifest = cohort.download(dest, workers=workers)
+        manifest = cohort.download(dest, workers=workers, max_fetch_gb=max_fetch_gb)
     except Exception as err:
         raise _fail(err) from err
     failed = [e.uid for e in manifest.entries if e.status != "complete"]

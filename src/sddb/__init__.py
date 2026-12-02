@@ -7,6 +7,8 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     __version__ = "0.0.0"
 
+from sddb._access import BucketAccessError
+from sddb._fetch import LargeFetchError
 from sddb.adapter import TableAdapter, TaskAdapter
 from sddb.catalog import Catalog
 from sddb.cohort import SpatialDataCohort
@@ -25,6 +27,7 @@ from sddb.roles import resolve
 from sddb.split import SplitManifest
 
 __all__ = [
+    "BucketAccessError",
     "Catalog",
     "CatalogChangedError",
     "CatalogUnavailableError",
@@ -38,6 +41,7 @@ __all__ = [
     "TableAdapter",
     "TaskAdapter",
     "__version__",
+    "LargeFetchError",
     "open_sdata",
     "resolve",
     "table_centroids",
