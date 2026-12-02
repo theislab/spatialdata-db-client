@@ -10,8 +10,14 @@ from sddb.catalog import SITE_URL
 _log = _logging.getLogger(__name__)
 _failure: list[Exception] = []  # load_stats runs while conf.py is read, before warning filters exist
 
-# Technologies with a hand-written card on docs/intro/assays.md.
-DESCRIBED = frozenset({"Visium", "VisiumHD", "Xenium", "Atera", "SpatialTranscriptomics"})
+# Technology ids with a hand-written card on docs/intro/assays.md, mapped to the token of the card's substitutions.
+DESCRIBED = {
+    "10x_visium": "Visium",
+    "10x_visium_hd": "VisiumHD",
+    "10x_xenium": "Xenium",
+    "10x_atera": "Atera",
+    "10x_spatial_transcriptomics": "SpatialTranscriptomics",
+}
 _BASE = f"{SITE_URL}/datasets"
 
 
@@ -22,8 +28,21 @@ def assay_rows(df: pd.DataFrame) -> list[tuple[str, int]]:
 
 
 def _token(tech: str) -> str:
-    """Substitution-safe key: "spatial transcriptomics" -> "SpatialTranscriptomics"."""
+    """Substitution-safe key: the card token of a described id, else "spatial transcriptomics" -> "SpatialTranscriptomics"."""
+    if tech in DESCRIBED:
+        return DESCRIBED[tech]
     return "".join(w[:1].upper() + w[1:] for w in tech.split())
+
+
+def _tech_label(df: pd.DataFrame, tech: str, labels: dict[str, str]) -> str:
+    """Display name of a technology id: its label, else its most common `assay`, else the id."""
+    if labels.get(tech):
+        return labels[tech]
+    if "assay" in df:
+        assays = df.loc[df["technology"] == tech, "assay"].dropna()
+        if not assays.empty:
+            return str(assays.value_counts().index[0])
+    return tech
 
 
 def _label(row: pd.Series) -> str:
@@ -56,8 +75,14 @@ def _examples(df: pd.DataFrame) -> dict[str, str]:
     return out
 
 
-def catalog_stats(df: pd.DataFrame, generated_at: str | None = None) -> dict[str, str]:
-    """Substitution values (counts, example links, ready-made prose) for the intro pages."""
+def catalog_stats(
+    df: pd.DataFrame, generated_at: str | None = None, labels: dict[str, str] | None = None
+) -> dict[str, str]:
+    """Substitution values (counts, example links, ready-made prose) for the intro pages.
+
+    ``labels`` maps technology ids to display names, as in ``Catalog().technologies()["technologies"]``.
+    """
+    labels = labels or {}
     stats = {
         "n_datasets": str(len(df)),
         "n_studies": str(df["study_id"].nunique()),
@@ -71,7 +96,7 @@ def catalog_stats(df: pd.DataFrame, generated_at: str | None = None) -> dict[str
     for tok, sub in passing.groupby("_tok"):
         row = sub.loc[sub["size_bytes"].idxmin()]
         stats[f"example_{tok}"] = f"[{_label(row)}]({_BASE}/{row['slug']}/)"
-    for tok in DESCRIBED:
+    for tok in DESCRIBED.values():
         if f"n_{tok}" in stats:
             line = f"**{_datasets(int(stats[f'n_{tok}']))}** in the catalog."
             if f"example_{tok}" in stats:
@@ -87,9 +112,9 @@ def catalog_stats(df: pd.DataFrame, generated_at: str | None = None) -> dict[str
         tiers = df["tier"].astype(object).where(df["tier"].notna(), "unassigned").value_counts()
         stats["tier_note"] = "This release holds " + ", ".join(f"{_datasets(n)} ({t})" for t, n in tiers.items()) + "."
     other: dict[str, list] = {}
-    for name, n in assay_rows(df):
-        if _token(name) not in DESCRIBED:
-            other.setdefault(_token(name), [name, 0])[1] += n
+    for tech, n in assay_rows(df):
+        if _token(tech) not in DESCRIBED.values():
+            other.setdefault(_token(tech), [_tech_label(df, tech, labels), 0])[1] += n
     rest = [f"- **{name}**: {_datasets(n)}. No description yet." for name, n in other.values()]
     stats["other_assays"] = "**Other technologies**\n\n" + "\n".join(rest) if rest else ""
     return stats
@@ -97,7 +122,7 @@ def catalog_stats(df: pd.DataFrame, generated_at: str | None = None) -> dict[str
 
 def with_defaults(stats: dict[str, str]) -> dict[str, str]:
     """Blank values for every substitution the intro pages use, so a missing catalog renders cleanly."""
-    keys = ["intro_count", "tier_note", "other_assays", *(f"line_{t}" for t in DESCRIBED)]
+    keys = ["intro_count", "tier_note", "other_assays", *(f"line_{t}" for t in DESCRIBED.values())]
     fallback = {
         "catalog_line": "",
         "small_uid": "<uid>",
@@ -121,7 +146,8 @@ def load_stats() -> dict[str, str]:
         import sddb
 
         cat = sddb.Catalog()
-        stats = catalog_stats(cat.to_df(), cat.generated_at)
+        labels = {t["id"]: t["label"] for t in cat.technologies()["technologies"]}
+        stats = catalog_stats(cat.to_df(), cat.generated_at, labels)
         stats["catalog_date"] = (cat.generated_at or "")[:10]
         return stats
     except Exception as exc:

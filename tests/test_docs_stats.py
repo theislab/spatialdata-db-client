@@ -14,10 +14,10 @@ _spec.loader.exec_module(cs)
 
 def _df(extra=()):
     rows = [
-        ("A big", "big", 900, "pass", "Xenium", "s1", "human"),
-        ("A small", "small", 100, "pass", "Xenium", "s1", "human"),
-        ("Vis", "vis", 50, "pass", "Visium", "s2", "mouse"),
-        ("ST", "st", 70, "pass", "SpatialTranscriptomics", "s3", "human"),
+        ("A big", "big", 900, "pass", "10x_xenium", "s1", "human"),
+        ("A small", "small", 100, "pass", "10x_xenium", "s1", "human"),
+        ("Vis", "vis", 50, "pass", "10x_visium", "s2", "mouse"),
+        ("ST", "st", 70, "pass", "10x_spatial_transcriptomics", "s3", "human"),
         *extra,
     ]
     cols = ["title", "slug", "size_bytes", "validation_status", "technology", "study_id", "organism"]
@@ -36,7 +36,7 @@ def test_stats_from_frame():
 def test_unknown_technology_listed():
     df = _df([("New", "new", 1, "pass", "NewTech", "s4", "human")])
     assert ("NewTech", 1) in cs.assay_rows(df)
-    assert cs.assay_rows(df)[0] == ("Xenium", 2)
+    assert cs.assay_rows(df)[0] == ("10x_xenium", 2)
 
 
 def test_load_stats_offline_returns_empty(monkeypatch):
@@ -48,14 +48,25 @@ def test_load_stats_offline_returns_empty(monkeypatch):
 
 
 def test_technology_token_has_no_spaces():
-    df = _df([("X", "x", 5, "pass", "spatial transcriptomics", "s5", "human")])
+    df = _df([("X", "x", 5, "pass", "new tech", "s5", "human")])
     s = cs.catalog_stats(df)
-    assert s["n_SpatialTranscriptomics"] == "2"
-    assert s["example_SpatialTranscriptomics"].endswith("/datasets/x/)")
+    assert s["n_NewTech"] == "1"
+    assert s["example_NewTech"].endswith("/datasets/x/)")
+
+
+def test_described_ids_fill_every_card():
+    extra = [
+        ("HD", "hd", 3, "pass", "10x_visium_hd", "s7", "human"),
+        ("At", "at", 4, "pass", "10x_atera", "s8", "human"),
+    ]
+    s = cs.catalog_stats(_df(extra))
+    for tok in cs.DESCRIBED.values():
+        assert s[f"line_{tok}"].startswith("**"), tok
+    assert s["other_assays"] == ""  # the five cards are not listed again
 
 
 def test_nan_size_bytes_does_not_crash():
-    df = _df([("Nan", "nan", float("nan"), "pass", "Atera", "s6", "human")])
+    df = _df([("Nan", "nan", float("nan"), "pass", "10x_atera", "s6", "human")])
     s = cs.catalog_stats(df)
     assert s["n_Atera"] == "1"
     assert "example_Atera" not in s
@@ -67,6 +78,14 @@ def test_other_assays_lists_only_undescribed():
     s = cs.catalog_stats(df)
     assert s["other_assays"] == "**Other technologies**\n\n- **NewTech**: 1 dataset. No description yet."
     assert cs.catalog_stats(_df())["other_assays"] == ""
+
+
+def test_other_assays_use_labels_then_assay():
+    df = _df([("New", "new", 1, "pass", "new_tech", "s4", "human")])
+    s = cs.catalog_stats(df, labels={"new_tech": "New Tech"})
+    assert s["other_assays"].endswith("- **New Tech**: 1 dataset. No description yet.")
+    df = df.assign(assay=["10x Xenium", "10x Xenium", "Visium", "ST", "New assay"])
+    assert "- **New assay**: 1 dataset." in cs.catalog_stats(df)["other_assays"]
 
 
 def test_load_stats_warns_on_failure(monkeypatch, caplog):

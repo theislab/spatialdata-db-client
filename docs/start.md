@@ -2,20 +2,24 @@
 
 The [DB website]({{ site_url }}) is the place to find data. This page shows what to copy from a dataset or collection page into Python, and where the same steps are in the other docs.
 
+:::{note}
+Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
+:::
+
 (install)=
 ## Install
 
 ```bash
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 
 or, with uv:
 
 ```bash
-uv pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+uv pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 
-This installs the alpha release, v0.1.5. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.1.5`. The package needs Python 3.12 or newer. It is not on PyPI yet, so install it from GitHub. The name `sddb` on PyPI belongs to an unrelated package.
+This installs the alpha release, v0.2.0. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.2.0`. The package needs Python 3.12 or newer. It is not on PyPI yet, so install it from GitHub. The name `sddb` on PyPI belongs to an unrelated package.
 
 The client keeps its cache in the user cache directory of the platform, in a folder called `sddb`. Set `SDDB_CACHE_DIR` to put it somewhere else, for example on a larger disk. The first call to `Catalog()` downloads the catalog (under 10 MB) from a GitHub release. Later calls check for a newer catalog and download it again only when one has been published.
 
@@ -77,21 +81,21 @@ Add the uids you want, each copied from the chip on a dataset page. `cohort()` n
 (reproducible)=
 ## Reproducible references
 
-The catalog changes between releases. Between the releases of 2026-10-16 and 2026-10-28, 84 uids got a new version suffix and 138 stems disappeared, so a script that names data loosely can return other data a week later. Three things make a reference stable:
+The catalog changes between releases. Between the releases of 2026-11-17 and 2026-11-26, 742 uids got a new version suffix and 1 stem disappeared, so a script that names data loosely can return other data in the next release. Three things make a reference stable:
 
-- `Catalog(version="2026-10-28")` reads that dated release and always gives the same rows. Without `version`, `Catalog()` reads the rolling `catalog-latest`.
+- `Catalog(version="2026-11-26")` reads that dated release and always gives the same rows. Without `version`, `Catalog()` reads the rolling `catalog-latest`.
 - A full uid pins one version of one dataset. Its 16-character stem resolves to the latest version in the catalog you opened, so it can point at different data in a newer release.
-- A `canonical_key` such as `geo:GSM9778330` is unique in the catalog, and for most datasets it equals the `study_id`. `Catalog.dataset()` accepts it. A key usually survives when a dataset is replaced by a newer version, so it is a more durable handle than a stem, but check the uid that comes back. Datasets without a `canonical_key` (null in the column) cannot be looked up this way.
+- A `canonical_key` such as `geo:GSM9778330` names the source record, usually a sample, and is unique in the catalog. The `study_id` names the study or series, here `geo:GSE333974`. The two are equal for 613 of the 16,564 datasets in the release of 2026-11-26. `Catalog.dataset()` accepts a `canonical_key`. A key usually survives when a dataset is replaced by a newer version, so it is a more durable handle than a stem, but check the uid that comes back. Datasets without a `canonical_key` (null in the column) cannot be looked up this way.
 
 ```python
 from sddb import Catalog
 
-cat = Catalog(version="2026-10-28")  # a dated release, the same rows every time
+cat = Catalog(version="2026-11-26")  # a dated release, the same rows every time
 ds = cat.dataset("geo:GSM9778330")  # by canonical_key; a uid or a stem works as well
 print(ds.uid)  # the uid of that version, which you can record
 ```
 
-Record the release date together with the uids. Every `manifest.json` records the release it was downloaded from in `catalog_release`, also when you open `Catalog()` without `version`. To go back to the exact data later, open the same release and pass the uids. {doc}`tutorials/03_cohorts_and_manifests` shows how to freeze a cohort and check that the catalog file has not changed.
+Record the release date together with the uids. Every `manifest.json` records the release it was downloaded from in `catalog_release`, also when you open `Catalog()` without `version`. The release and the uids tell you which data you used. A republished store replaces the old files, though, so only a local copy keeps the exact data, for example from `download(..., pin_versions=True)`. {doc}`tutorials/03_cohorts_and_manifests` shows how to freeze a cohort and check that the catalog file has not changed.
 
 (cli)=
 ## Command line
@@ -128,7 +132,7 @@ This route needs `pip install lamindb` and network access to the Lamin database.
 ## Words used on both sides
 
 technology and assay
-: The "Technology" label and filter on the website show the catalog's `assay` column, such as "Vizgen MERSCOPE" or "10x Xenium", so to match a website filter use `Catalog().query(assay="Vizgen MERSCOPE")`. The `technology` column holds a platform id, such as `vizgen_merscope` or `10x_xenium` (since catalog schema 3; `Catalog().technologies()` lists them with their labels), and `Catalog().query(technology="vizgen_merscope")` selects by it. For most platforms both columns select the same datasets. `technology` also accepts the website label and the id without its vendor prefix, so `Catalog().query(technology="10x Xenium")` and `Catalog().query(technology="Merscope")` work too.
+: The "Technology" label and filter on the website show the catalog's `assay` column, such as "Vizgen MERSCOPE" or "10x Xenium", so to match a website filter use `Catalog().query(assay="Vizgen MERSCOPE")`. The `technology` column holds a platform id, such as `vizgen_merscope` or `10x_xenium` (since catalog schema 3; `Catalog().technologies()` returns a dict whose `"technologies"` entry lists them with their labels), and `Catalog().query(technology="vizgen_merscope")` selects by it. For most platforms both columns select the same datasets. `technology` also accepts the website label and the id without its vendor prefix, so `Catalog().query(technology="10x Xenium")` and `Catalog().query(technology="Merscope")` work too.
 
 uid, stem and slug
 : The uid is the full 20-character id of a dataset version. The stem is its first 16 characters, which Lamin uses for the latest version. The slug is the id of a collection, and the last part of its URL.

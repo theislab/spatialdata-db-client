@@ -7,6 +7,10 @@ orphan: true
 The use cases are longer analyses built on the steps of the {doc}`tutorials <../tutorials/index>`. Each starts
 from a question, builds a cohort for it and runs the analysis to a result.
 
+:::{note}
+Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
+:::
+
 - {doc}`training_cohort` prepares a cohort for machine learning: one table across datasets, a split that keeps
   each experiment in one fold, and a manifest that records the split. It runs on a laptop in a few minutes.
 - {doc}`visium_atlas/visium-atlas` integrates every Visium section in the catalog, about 4,000 of them, into one

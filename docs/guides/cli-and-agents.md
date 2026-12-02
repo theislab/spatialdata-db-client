@@ -4,8 +4,12 @@ The package installs two commands: `sddb-cli`, a thin command line over the cata
 [Model Context Protocol](https://modelcontextprotocol.io) server that lets an agent such as Claude query the
 same catalog.
 
+:::{note}
+Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
+:::
+
 ```
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 
 ## sddb-cli
@@ -93,7 +97,7 @@ Dataset: [`xVK6T0rajFTgOKci0000`]({{ site_url }}/datasets/visium-hd-bone-element
 
 List datasets that express all the given genes (symbols or Ensembl ids). With one gene, datasets are ranked by
 the fraction of observations in which it is detected. The first call downloads the cross-dataset gene index
-(about 900 MB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB
+(about 1.3 GB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB
 of memory and takes about 15 seconds.
 
 ```
@@ -123,7 +127,7 @@ A study without an entry in the published `citations.bib` gets a fallback entry 
 The MCP server speaks stdio and exposes the catalog to an agent. Install the extra:
 
 ```
-pip install "spatialdata-db[mcp] @ git+https://github.com/theislab/spatialdata-db-client@v0.1.5"
+pip install "spatialdata-db[mcp] @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
 ```
 
 ### Claude Desktop
