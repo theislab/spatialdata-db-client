@@ -50,12 +50,13 @@ html[data-theme] {
   --scverse-color-footer-bg: var(--sddb-bg);
   --scverse-color-accent-decorative: var(--sddb-cyan);
   --scverse-color-accent-text: var(--sddb-cyan);
-  --scverse-color-secondary-accent-text: var(--sddb-muted);
+  --scverse-color-secondary-accent-text: var(--sddb-cyan);
+  --pst-color-accent: var(--sddb-cyan); /* focus rings */
   --pst-color-on-background: var(--sddb-bg);
   --pst-color-shadow: transparent;
-  /* Links in text are underlined in the text colour and turn cyan on hover, as on the site. */
-  --pst-color-link: var(--sddb-fg);
-  --pst-color-link-hover: var(--sddb-cyan);
+  /* Links are the brand's cyan, as in the docs before the site's design (the site's prose links are in the text colour). */
+  --pst-color-link: var(--sddb-cyan);
+  --pst-color-link-hover: color-mix(in srgb, var(--sddb-cyan) 70%, var(--sddb-fg));
   --pst-color-info: var(--sddb-cyan);
   --pst-color-success: var(--sddb-green);
   --pst-color-warning: var(--sddb-gold);
@@ -170,11 +171,11 @@ body {
 .prev-next-area a p.prev-next-title {
   font-size: 1rem;
   font-weight: 600;
-  color: var(--sddb-fg);
+  color: var(--sddb-cyan);
   text-decoration: none;
 }
 .prev-next-area a:hover p.prev-next-title {
-  color: var(--sddb-cyan);
+  color: var(--pst-color-link-hover);
 }
 .prev-next-area .prev-next-subtitle {
   color: var(--sddb-muted);
@@ -186,18 +187,22 @@ body {
   background: var(--sddb-bg);
   border-right: 1px solid var(--sddb-border);
 }
-nav.bd-links p.caption {
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--sddb-muted);
+/* Section captions and the "On this page" heading carry the brand's cyan, bold. */
+nav.bd-links p.caption,
+.bd-sidebar-secondary .onthispage {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--sddb-cyan);
 }
 .bd-sidebar-primary .bd-links a,
 .bd-sidebar-secondary .toc-entry a,
-.bd-sidebar-secondary .editthispage a,
 .bd-sidebar-secondary .tocsection a {
   color: var(--sddb-muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.bd-sidebar-secondary :is(.editthispage, .sourcelink) a {
+  color: var(--sddb-cyan);
   font-size: 0.9rem;
   text-decoration: none;
 }
@@ -209,7 +214,7 @@ nav.bd-links p.caption {
 }
 .bd-sidebar-primary .bd-links .current > a,
 .bd-sidebar-secondary .toc-entry a.active {
-  color: var(--sddb-fg);
+  color: var(--sddb-cyan);
   font-weight: 600;
   box-shadow: inset 2px 0 0 var(--sddb-cyan);
 }
@@ -467,4 +472,9 @@ figure.sddb-mosaic figcaption {
   .bd-article h2 {
     font-size: 1.125rem;
   }
+}
+
+/* A word of a title in the brand's cyan, as on the site's landing page: [word]{.sddb-accent} in MyST. */
+.sddb-accent {
+  color: var(--sddb-cyan);
 }
