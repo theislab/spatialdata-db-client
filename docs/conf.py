@@ -1,3 +1,4 @@
+import logging
 import sys
 from importlib.metadata import version as _version
 from pathlib import Path
@@ -32,7 +33,11 @@ smartquotes = False  # keep straight quotes, and `--flag` in the CLI reference i
 
 copybutton_prompt_text = "$ "
 suppress_warnings = ["sddb.catalog"]
-myst_enable_extensions = [*DEFAULTS.myst_enable_extensions, "substitution", "attrs_inline"]  # attrs_inline: [word]{.sddb-accent}
+myst_enable_extensions = [
+    *DEFAULTS.myst_enable_extensions,
+    "substitution",
+    "attrs_inline",
+]  # attrs_inline: [word]{.sddb-accent}
 nb_execution_mode = "off"  # notebooks are executed on the HPC by docs/execute_notebooks.sh, never at build time
 myst_substitutions = with_defaults(load_stats())
 
@@ -43,11 +48,38 @@ def _drop_scverse_links(app):
     options["icon_links"] = [link for link in options.get("icon_links", []) if "scverse.org" not in link["url"]]
 
 
+_UNREACHABLE: set[str] = set()  # intersphinx_mapping keys whose inventory couldn't be fetched in this build
+
+
+class _InventoryUnreachableIsInfo(logging.Filter):
+    """Log "failed to reach any of the inventories" as info, so a slow intersphinx host can't fail ``sphinx-build -W``.
+
+    The warning has no type, so ``suppress_warnings`` can't select it. The packages it names go to ``_UNREACHABLE``.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno == logging.WARNING and str(record.msg).startswith("failed to reach any of the inventories"):
+            record.levelno, record.levelname = logging.INFO, "INFO"
+            text = record.getMessage()
+            _UNREACHABLE.update(k for k, v in intersphinx_mapping.items() if v[0].rstrip("/") in text)
+        return True
+
+
+def _plain_if_unreachable(app, env, node, contnode):
+    """Leave a link into a package whose inventory was unreachable as plain text, instead of a nitpick warning."""
+    top = node.get("reftarget", "").split(".")[0]
+    if top in _UNREACHABLE or ("python" in _UNREACHABLE and top in sys.stdlib_module_names):
+        return contnode
+    return None
+
+
 def setup(app):
     """Emit the deferred catalog warning once ``suppress_warnings`` is active."""
     app.connect("config-inited", warn_if_unavailable)
     app.connect("source-read", fill_code_examples)
     app.connect("builder-inited", _drop_scverse_links, priority=900)  # after the theme appends it (500)
+    logging.getLogger("sphinx.sphinx.ext.intersphinx").addFilter(_InventoryUnreachableIsInfo())
+    app.connect("missing-reference", _plain_if_unreachable, priority=900)  # after intersphinx has tried
 
 
 intersphinx_mapping = intersphinx()
