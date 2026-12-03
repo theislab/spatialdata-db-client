@@ -39,20 +39,30 @@ def test_scverse_theme_with_site_accent():
     assert "scverse-footer" not in conf["html_theme_options"]["footer_start"]
 
 
-def test_theme_owns_the_palette():
-    assert "--pst-color-primary" not in CSS.read_text()
+def _tokens(selector: str) -> dict[str, str]:
+    body = re.search(re.escape(selector) + r" \{(.*?)\}", CSS.read_text(), re.S).group(1)
+    return dict(re.findall(r"--sddb-([\w-]+): (#[0-9a-f]{6});", body))
 
 
-def test_wordmarks_read_in_both_modes():
-    logo = _conf()["html_theme_options"]["logo"]
-    # scverse-doc's page backgrounds (scverse_doc/theme/__init__.py)
-    for key, bg in (("image_light", "#ffffff"), ("image_dark", "#14181e")):
-        svg = (DOCS / logo[key]).read_text()
-        fg, muted = re.findall(r'fill="(#[0-9a-f]{6})"', svg)[-2:]
-        assert "SpatialData<tspan" in svg
-        assert "-DB</tspan>" in svg
-        assert _contrast(fg, bg) >= 4.5, (key, fg)
-        assert _contrast(muted, bg) >= 3, (key, muted)  # large text
+def test_site_tokens_in_both_modes():
+    dark, light = _tokens("html"), {**_tokens("html"), **_tokens('html[data-theme="light"]')}
+    assert dark["cyan"] == "#4fc3ea"  # the site's global.css
+    assert light["cyan"] == "#1484c0"
+    for mode in (dark, light):
+        assert _contrast(mode["fg"], mode["bg"]) >= 7
+        assert _contrast(mode["muted"], mode["bg"]) >= 4.5
+        assert _contrast(mode["cyan"], mode["bg"]) >= 3  # link hover and accents
+
+
+def test_site_header_and_footer():
+    conf = _conf()
+    options = conf["html_theme_options"]
+    assert options["navbar_start"] == ["sddb-brand"]
+    assert options["navbar_end"] == ["sddb-site-links", "sddb-theme-toggle"]
+    assert options["footer_start"] == ["sddb-footer"]
+    assert conf["html_context"]["default_mode"] == "dark"  # the site is dark unless the reader picks light
+    for name in (*options["navbar_start"], *options["navbar_end"], *options["footer_start"]):
+        assert (DOCS / "_templates" / f"{name}.html").exists(), name
 
 
 def test_no_scverse_or_numfocus_links():

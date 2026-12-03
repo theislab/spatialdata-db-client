@@ -27,9 +27,7 @@
 
 ## Loader collections
 
-{mod}`sddb.loader` writes a cohort as a collection for the spatialbatch loader, and {mod}`sddb.contract` defines and
-checks what the collection holds. Both need the `loader` extra and spatialbatch, installed as in
-{doc}`../use_cases/loader_atera` (section "Install").
+{mod}`sddb.loader` writes a cohort as a collection for the spatialbatch loader, and {mod}`sddb.contract` defines and checks what the collection holds. Both need the `loader` extra and spatialbatch, installed as in {doc}`../use_cases/loader_atera` (section "Install").
 
 ```{eval-rst}
 .. autosummary::
@@ -51,8 +49,7 @@ checks what the collection holds. Both need the `loader` extra and spatialbatch,
    sddb.contract.ContractError
 ```
 
-{class}`~sddb.loader.LoaderItem` is a dataclass and the contract models are pydantic models; their fields are
-described in each docstring.
+{class}`~sddb.loader.LoaderItem` is a dataclass and the contract models are pydantic models; their fields are described in each docstring.
 
 ```{eval-rst}
 .. autoclass:: sddb.loader.LoaderItem

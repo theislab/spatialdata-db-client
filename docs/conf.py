@@ -12,7 +12,7 @@ from scverse_doc.registry import intersphinx
 
 (Path(__file__).parent / "reference" / "_cli.md").write_text(cli_markdown())
 
-project = "spatialdata-db"
+project = "SpatialData-DB"
 author = "Theis Lab"
 copyright = "2026, Theis Lab"
 release = _version("spatialdata-db")
@@ -91,25 +91,23 @@ nitpick_ignore_regex = [
 ]
 
 html_logo = (
-    "_static/logo.svg"  # the sidebar fallback (og:image is ogp_image above); the sidebar shows the wordmarks below
+    "_static/logo.svg"  # the fallback for og:image (ogp_image above); the header uses _templates/sddb-brand.html
 )
 html_favicon = "_static/logo.svg"
 html_static_path = ["_static"]
 html_css_files = ["css/sddb.css"]
+templates_path = ["_templates"]
+# The docs wear the website's chrome: its header (brand, links, theme button), footer and dark-first colours.
+html_context = {"default_mode": "dark", "site_url": SITE_URL}
+html_sidebars = {"**": ["search-button-field", "scverse-sidebar-nav"]}  # the brand moves from the sidebar to the header
 html_theme_options = {
-    "accent": "#4fc3ea",  # the website's cyan
-    "secondary_accent": "#4fc3ea",  # the sidebar captions, in the same cyan
-    "logo": {
-        "image_light": "_static/wordmark.svg",
-        "image_dark": "_static/wordmark-dark.svg",
-        "alt_text": "SpatialData-DB - Home",
-    },
-    "icon_links": [
-        {"name": "Browse the DB", "url": SITE_URL, "icon": "fa-solid fa-globe"},
-        {"name": "Lamin", "url": "https://lamin.ai/scverse/spatialdata-db", "icon": "fa-solid fa-database"},
-    ],
-    # Not a scverse package (yet): no scverse menu, announcement, footer or Discourse link.
-    "article_header_end": ["theme-switcher", "navbar-icon-links", "toggle-secondary-sidebar"],
+    "accent": "#4fc3ea",  # replaced by the site's cyan token in sddb.css, which also has the light-mode shade
+    "navbar_start": ["sddb-brand"],
+    "navbar_end": ["sddb-site-links", "sddb-theme-toggle"],
+    "navbar_persistent": [],
+    "icon_links": [],
+    # Not a scverse package (yet): no scverse menu, announcement or Discourse link.
+    "article_header_end": ["toggle-secondary-sidebar"],
     "announcement": "",
-    "footer_start": ["copyright"],
+    "footer_start": ["sddb-footer"],
 }

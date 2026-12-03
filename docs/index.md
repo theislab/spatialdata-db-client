@@ -2,19 +2,15 @@
 og:description: A catalog of public spatial omics datasets as SpatialData Zarr stores, with a Python client to query, download and load them.
 ---
 
-# spatialdata-db: spatial omics datasets as SpatialData
+# SpatialData-DB: spatial omics datasets as SpatialData
 
-spatialdata-db is a catalog of public spatial omics datasets, from Visium and Xenium to MERSCOPE, CosMx and mass spectrometry imaging.
-Each dataset is converted to a SpatialData Zarr store, described by one row of the catalog and registered in the Lamin instance [scverse/spatialdata-db](https://lamin.ai/scverse/spatialdata-db).
-{{ catalog_line }} You can browse every dataset and collection on the [website]({{ site_url }}). The [Data overview](intro/data-overview.md) describes what the collection contains, how a dataset is organized and which licenses apply.
+SpatialData-DB is a catalog of public spatial omics datasets, from Visium and Xenium to MERSCOPE, CosMx and mass spectrometry imaging. Each dataset is converted to a SpatialData Zarr store, described by one row of the catalog and registered in the Lamin instance [scverse/spatialdata-db](https://lamin.ai/scverse/spatialdata-db). {{ catalog_line }} You can browse every dataset and collection on the [website]({{ site_url }}). The [Data overview](intro/data-overview.md) describes what the collection contains, how a dataset is organized and which licenses apply.
 
 :::{note}
 Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
 :::
 
-This Python client queries the catalog by technology, tissue, organism, gene or free text and loads the datasets you pick as `SpatialData` objects.
-It builds cohorts of datasets that you can freeze, split by study and turn into training data, and it collects the citations of the studies they come from.
-The `sddb-cli` command and the `sddb-mcp` server give the shell and AI agents the same queries and downloads.
+This Python client queries the catalog by technology, tissue, organism, gene or free text and loads the datasets you pick as `SpatialData` objects. It builds cohorts of datasets that you can freeze, split by study and turn into training data, and it collects the citations of the studies they come from. The `sddb-cli` command and the `sddb-mcp` server give the shell and AI agents the same queries and downloads.
 
 ```{raw} html
 <figure class="sddb-mosaic">
@@ -111,9 +107,7 @@ Cite the studies behind your data and check what their licenses allow.
 
 ## Cite and license
 
-A publication that describes the database is forthcoming.
-Until then, cite the studies behind the data you use: `cohort.citations()` writes their BibTeX entries, and `sddb-cli cite` does the same from the shell.
-Each dataset keeps the license of its source, and {doc}`tutorials/04_citations_and_licences` explains how to check and filter by license.
+A publication that describes the database is forthcoming. Until then, cite the studies behind the data you use: `cohort.citations()` writes their BibTeX entries, and `sddb-cli cite` does the same from the shell. Each dataset keeps the license of its source, and {doc}`tutorials/04_citations_and_licences` explains how to check and filter by license.
 
 ```{toctree}
 :hidden:
