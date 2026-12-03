@@ -1,8 +1,6 @@
 # Command line and agents
 
-The package installs two commands: `sddb-cli`, a thin command line over the catalog, and `sddb-mcp`, a
-[Model Context Protocol](https://modelcontextprotocol.io) server that lets an agent such as Claude query the
-same catalog.
+The package installs two commands: `sddb-cli`, a thin command line over the catalog, and `sddb-mcp`, a [Model Context Protocol](https://modelcontextprotocol.io) server that lets an agent such as Claude query the same catalog.
 
 :::{note}
 Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
@@ -14,14 +12,11 @@ pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-cli
 
 ## sddb-cli
 
-Every command accepts `--catalog <url-or-path>` to use another catalog (default: `$SDDB_CATALOG_URL`, then the
-published catalog). Errors go to stderr with exit code 1.
+Every command accepts `--catalog <url-or-path>` to use another catalog (default: `$SDDB_CATALOG_URL`, then the published catalog). Errors go to stderr with exit code 1.
 
 ### query
 
-List datasets that match facets, ranges, a gene or free text. `--validation all` includes datasets that did
-not pass validation (in the current catalog every dataset passes, so this changes nothing yet; filter on `tier` for quality), `--json` emits records instead of a table, and `--gene` (repeatable, requires all) uses the
-gene index.
+List datasets that match facets, ranges, a gene or free text. `--validation all` includes datasets that did not pass validation (in the current catalog every dataset passes, so this changes nothing yet; filter on `tier` for quality), `--json` emits records instead of a table, and `--gene` (repeatable, requires all) uses the gene index.
 
 ```
 $ sddb-cli query --catalog https://github.com/theislab/spatialdata-db-client/releases/download/catalog-2026-10-28/catalog.parquet --organism human --technology Visium --tissue lung --min-obs 5000
@@ -34,11 +29,7 @@ KI3j6VpkjaVwuPPY0000  Visium      human     lung    5388
 ```
 Each match has a page on the DB site, e.g., [`PntNMJy70YLUP8eq0000`]({{ site_url }}/datasets/visium-spatial-gene-expression-lung-pntnmjy70ylup8eq0000/).
 
-Other options: `--assay`, `--disease`, `--tier`, `--source` (the `study_id` prefix, such as `geo`, `hest` or
-`10x`), `--preservation-method`, `--hne-image/--no-hne-image`, `--redistributable/--no-redistributable`, `--search`,
-`--min-features`, `--min-fraction`. `--search` keeps datasets where every word matches a value in some facet; a
-word that matches nothing is ignored with a warning. Case, spaces and hyphens in a value are ignored, and `--technology` also accepts the website
-label, such as "10x Xenium". A value that is not in the catalog fails with the closest known value as a hint.
+Other options: `--assay`, `--disease`, `--tier`, `--source` (the `study_id` prefix, such as `geo`, `hest` or `10x`), `--preservation-method`, `--hne-image/--no-hne-image`, `--redistributable/--no-redistributable`, `--search`, `--min-features`, `--min-fraction`. `--search` keeps datasets where every word matches a value in some facet; a word that matches nothing is ignored with a warning. Case, spaces and hyphens in a value are ignored, and `--technology` also accepts the website label, such as "10x Xenium". A value that is not in the catalog fails with the closest known value as a hint.
 
 ### facets
 
@@ -84,8 +75,7 @@ Pass uids or `--collection`, not both. `--workers` sets the number of parallel d
 
 ### viewer-url
 
-Print the dataset's MERFISHEYES viewer link, the one the website's "Open in MERFISHEYES" button opens. Nothing is
-downloaded.
+Print the dataset's MERFISHEYES viewer link, the one the website's "Open in MERFISHEYES" button opens. Nothing is downloaded.
 
 ```
 $ sddb-cli viewer-url xVK6T0rajFTgOKci0000
@@ -95,10 +85,7 @@ Dataset: [`xVK6T0rajFTgOKci0000`]({{ site_url }}/datasets/visium-hd-bone-element
 
 ### genes
 
-List datasets that express all the given genes (symbols or Ensembl ids). With one gene, datasets are ranked by
-the fraction of observations in which it is detected. The first call downloads the cross-dataset gene index
-(about 1.3 GB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB
-of memory and takes about 15 seconds.
+List datasets that express all the given genes (symbols or Ensembl ids). With one gene, datasets are ranked by the fraction of observations in which it is detected. The first call downloads the gene index of all datasets (about 1.3 GB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB of memory and takes about 15 seconds.
 
 ```
 $ sddb-cli genes EPCAM --limit 3
@@ -176,15 +163,12 @@ If `sddb-mcp` is not on the `PATH` of the app, use its absolute path as `command
 | `features` | Datasets measuring one or more features of any modality (genes, protein targets, metabolites; labels or ids; `mode` `all` or `any`), optionally filtered by `modality`, `feature_type`, organism, tissue, disease or assay. Each row lists the typed feature hits. By default every dataset is searched whatever its validation status (`include_bronze=false`: `validation_status == "pass"` only); tier is not filtered. |
 | `facets` | List the facet columns, or the distinct values of one field. |
 | `cite` | BibTeX for the studies of a filtered cohort. |
-| `download` | Plan a download (per-store and total sizes) or, with `download=true`, fetch the cohort into the server download directory. |
+| `download` | Plan a download (the size of each store and the total) or, with `download=true`, fetch the cohort into the server download directory. |
 
 Two limits keep an agent safe:
 
-- `query` returns at most `MAX_ROWS = 200` rows. When there are more, the last item is a
-  `{"note": "truncated: ..."}` entry telling the agent to narrow the query.
-- `download` never writes where the agent asks. Files go to the directory in the `SDDB_MCP_DOWNLOAD_DIR`
-  environment variable, or to a `mcp-downloads` folder in the user cache directory. By default it only plans, so
-  the agent can report sizes before anything is copied.
+- `query` returns at most `MAX_ROWS = 200` rows. When there are more, the last item is a `{"note": "truncated: ..."}` entry telling the agent to narrow the query.
+- `download` never writes where the agent asks. Files go to the directory in the `SDDB_MCP_DOWNLOAD_DIR` environment variable, or to a `mcp-downloads` folder in the user cache directory. By default it only plans, so the agent can report sizes before anything is copied.
 
 Set the variable in the server entry:
 

@@ -107,7 +107,7 @@ sddb-cli download <uid> --dest data/
 sddb-cli download --collection <slug> --dest data/
 ```
 
-Both print the path of the manifest they wrote on stdout and a one-line summary on stderr. {doc}`guides/cli-and-agents` lists the other commands and the MCP server for agents.
+Both print the path of the manifest they wrote on stdout and a summary line on stderr. {doc}`guides/cli-and-agents` lists the other commands and the MCP server for agents.
 
 (lamin)=
 ## Lamin
