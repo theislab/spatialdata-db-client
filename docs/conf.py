@@ -12,7 +12,7 @@ from scverse_doc.registry import intersphinx
 
 (Path(__file__).parent / "reference" / "_cli.md").write_text(cli_markdown())
 
-project = "spatialdata-db"
+project = "SpatialData-DB"
 author = "Theis Lab"
 copyright = "2026, Theis Lab"
 release = _version("spatialdata-db")

@@ -1,6 +1,6 @@
 # Data overview
 
-spatialdata-db is a public collection of spatial omics datasets in one format. Spatial omics methods measure genes, proteins or metabolites together with their position in a tissue. We collect published datasets from public repositories, convert each one to [SpatialData](https://spatialdata.scverse.org), and describe it with one row in a catalog.
+SpatialData-DB is a public collection of spatial omics datasets in one format. Spatial omics methods measure genes, proteins or metabolites together with their position in a tissue. We collect published datasets from public repositories, convert each one to [SpatialData](https://spatialdata.scverse.org), and describe it with one row in a catalog.
 
 The collection is made for people who develop methods, train models or compare studies. In the original repositories, each study has its own file formats and names. Here you can filter all studies with the same terms and load them with the same code.
 
