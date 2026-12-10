@@ -242,6 +242,7 @@ class Catalog:
         self._technologies: dict[str, Any] | None = None
         self._path = fetch_catalog(url, cache_dir=cache_dir, refresh=refresh)
         ver = _catalog_schema_version(self._path)
+        self._schema_version = ver
         if ver is not None and ver > schema.SUPPORTED_CATALOG_SCHEMA:
             raise ValueError(
                 f"catalog at {url} declares schema version {ver}, but this sddb client supports up to "

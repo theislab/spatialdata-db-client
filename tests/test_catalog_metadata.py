@@ -120,10 +120,10 @@ def test_schema_3_catalog_loads_with_its_technology_vocabulary(tmp_path):
     assert vocab["readouts"] == ["sequencing", "imaging", "mass spectrometry"]
 
 
-def test_schema_4_catalog_is_refused(tmp_path):
+def test_schema_5_catalog_is_refused(tmp_path):
     p = tmp_path / "catalog.parquet"
-    _write_v3(p, version=4)
-    with pytest.raises(ValueError, match="schema version 4"):
+    _write_v3(p, version=5)
+    with pytest.raises(ValueError, match="schema version 5"):
         Catalog.from_file(p, cache_dir=tmp_path / "cache")
 
 
@@ -137,7 +137,7 @@ def test_schema_3_catalog_needs_a_vendor(tmp_path):
 def test_newer_technology_vocabulary_is_refused(tmp_path):
     p = tmp_path / "catalog.parquet"
     _write_v3(p)
-    vocab = json.loads(_VOCAB.read_text()) | {"schema_version": "4.0.0"}
+    vocab = json.loads(_VOCAB.read_text()) | {"schema_version": "5.0.0"}
     (tmp_path / "technology.json").write_text(json.dumps(vocab))
-    with pytest.raises(ValueError, match="technology.json .* schema version 4.0.0"):
+    with pytest.raises(ValueError, match="technology.json .* schema version 5.0.0"):
         Catalog.from_file(p, cache_dir=tmp_path / "cache").technologies()
