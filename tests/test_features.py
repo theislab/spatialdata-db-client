@@ -169,3 +169,35 @@ def test_split_layout_follows_catalog_schema_version():
     for ver, want in ((None, False), (3, False), (4, True), (5, True)):
         c._schema_version = ver
         assert _REAL_SPLIT_LAYOUT(c) is want
+
+
+def test_v4_dict_with_wrong_sha256_and_corrupt_manifest_are_refused(tmp_path):
+    if LAYOUT == "v3":
+        pytest.skip("schema-4 layout only")
+    cat = _cat(tmp_path)
+    p = tmp_path / "feature_index_v4_manifest.json"
+    man = json.loads(p.read_text())
+    p.write_text(json.dumps(man | {"dict": man["dict"] | {"sha256": "0" * 64}}))
+    with pytest.raises(ValueError, match="feature dict .* does not match the sha256"):
+        cat.features  # noqa: B018
+    p.write_text("{not json")
+    cat._features = None
+    with pytest.raises(ValueError, match="manifest .* is missing or corrupt"):
+        cat.features  # noqa: B018
+
+
+def test_v4_skips_shards_by_id_gap_and_feature_type(tmp_path):
+    if LAYOUT == "v3":
+        pytest.skip("schema-4 layout only")
+    f = _cat(tmp_path).features
+    d = pd.read_parquet(tmp_path / "feature_dict.parquet").set_index("raw_label")["feature_id"]
+    a, b = sorted((int(d["KRT8"]), int(d["Glucose"])))
+    assert b - a >= 2, "the fixture needs a gap between the two features' ids"
+    # a shard inside the queried [min, max] that holds neither id is skipped, so its missing file is never read
+    gap = {"file": "missing.parquet", "feature_id_min": a + 1, "feature_id_max": b - 1, "sha256": "", "feature_types": {}}
+    f._shards = [*f._shards, gap]
+    hit = f._hits({"krt8", "glucose"}, columns=["uid"], unique=True)
+    assert set(hit["_key"]) == {"krt8", "glucose"}
+    # a shard that declares none of the queried feature_type is skipped
+    f._shards = [s | {"file": "missing.parquet", "feature_types": {"gene": 1}} for s in f._shards[:-1]]
+    assert f.resolve("glucose", feature_type="metabolite").empty
