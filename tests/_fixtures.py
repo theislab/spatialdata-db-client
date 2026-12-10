@@ -327,7 +327,7 @@ def write_fixture_feature_index_v4(
     d = Path(directory)
     fi = make_fixture_feature_index() if df is None else df.copy()
     feat_cols = [c for c in fi.columns if c not in ("uid", "total_counts", "fraction_obs_detected")]
-    key = fi[feat_cols].astype(str).apply("\x1f".join, axis=1)
+    key = fi[feat_cols].apply(lambda r: "\x1f".join(map(str, r)), axis=1)  # str() per cell: nulls, lists
     order = fi.assign(_k=key).sort_values(["feature_type", "raw_label", "_k"])["_k"].drop_duplicates().tolist()
     fi["feature_id"] = key.map({k: i for i, k in enumerate(order)}).astype("int32")
     feats = fi.drop_duplicates("feature_id").sort_values("feature_id")[["feature_id", *feat_cols]]
