@@ -1,17 +1,44 @@
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 import pytest
-from tests._fixtures import write_fixture_catalog, write_fixture_feature_index, write_fixture_gene_index
+from tests._fixtures import (
+    write_fixture_catalog,
+    write_fixture_feature_index,
+    write_fixture_feature_index_v4,
+    write_fixture_gene_index,
+)
 
-from sddb import Catalog
+from sddb import Catalog, features
 from sddb.mcp import tools
+
+
+LAYOUT = "v3"
+_REAL_SPLIT_LAYOUT = features._split_layout  # before the layout fixture patches it
+
+
+@pytest.fixture(params=["v3", "v4"], autouse=True)
+def layout(request, monkeypatch):
+    """Every test runs on the schema-3 single file and on the schema-4 dict + shards (same rows).
+
+    The fixture catalog is legacy (it lacks schema-3 columns), so v4 is selected by patching the layout check.
+    """
+    global LAYOUT
+    LAYOUT = request.param
+    if LAYOUT == "v4":
+        monkeypatch.setattr(features, "_split_layout", lambda cat: True)
+    return request.param
 
 
 def _cat(tmp_path):
     cat_p = write_fixture_catalog(tmp_path / "catalog.parquet")
     write_fixture_gene_index(tmp_path / "gene_index.parquet")
-    write_fixture_feature_index(tmp_path / "feature_index.parquet")
+    if LAYOUT == "v3":
+        write_fixture_feature_index(tmp_path / "feature_index.parquet")
+    else:
+        write_fixture_feature_index_v4(tmp_path)
     return Catalog(cat_p.as_uri(), cache_dir=tmp_path / "cache")
 
 
@@ -97,9 +124,48 @@ def test_resolve_tolerates_null_list_cells(tmp_path):
     df.at[5, "gene_xref"] = None
     df.at[5, "ref_ids"] = None
     df.at[5, "ref_id_types"] = None
-    df.to_parquet(tmp_path / "feature_index.parquet")
+    if LAYOUT == "v3":
+        df.to_parquet(tmp_path / "feature_index.parquet")
+    else:
+        write_fixture_feature_index_v4(tmp_path, df)
     cat = Catalog(cat_p.as_uri(), cache_dir=tmp_path / "cache")
     hit = cat.features.resolve("glucose")
     assert hit.iloc[0]["gene_xref"] == []
     assert hit.iloc[0]["ref_ids"] == []
     assert hit.iloc[0]["uids"] == ["uid0004"]
+
+
+def test_v4_reads_only_overlapping_shards(tmp_path):
+    if LAYOUT == "v3":
+        pytest.skip("schema-4 layout only")
+    cat = _cat(tmp_path)
+    man = json.loads((tmp_path / "feature_index_v4_manifest.json").read_text())
+    dict_df = pd.read_parquet(tmp_path / "feature_dict.parquet")
+    fid = int(dict_df.loc[dict_df["raw_label"] == "Glucose", "feature_id"].iloc[0])
+    other = [s["file"] for s in man["shards"] if not s["feature_id_min"] <= fid <= s["feature_id_max"]]
+    assert other, "the fixture must spread features over more than one shard"
+    for name in other:
+        (tmp_path / name).unlink()  # a read of any of these would fail
+    assert cat.features.resolve("glucose").iloc[0]["uids"] == ["uid0004"]
+
+
+def test_v4_shard_with_wrong_sha256_is_refused(tmp_path):
+    if LAYOUT == "v3":
+        pytest.skip("schema-4 layout only")
+    cat = _cat(tmp_path)
+    man = json.loads((tmp_path / "feature_index_v4_manifest.json").read_text())
+    for s in man["shards"]:
+        s["sha256"] = "0" * 64
+    (tmp_path / "feature_index_v4_manifest.json").write_text(json.dumps(man))
+    with pytest.raises(ValueError, match="does not match the sha256"):
+        cat.features.resolve("EPCAM")
+
+
+def test_split_layout_follows_catalog_schema_version():
+    class Cat:
+        _schema_version: int | None = None
+
+    c = Cat()
+    for ver, want in ((None, False), (3, False), (4, True), (5, True)):
+        c._schema_version = ver
+        assert _REAL_SPLIT_LAYOUT(c) is want

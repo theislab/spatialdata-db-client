@@ -243,8 +243,9 @@ FACETS: tuple[str, ...] = (
 # The newest catalog schema version this client understands. A catalog that declares a higher
 # ``catalog_schema_version`` (in release_info.json / the parquet metadata) is refused on load; a
 # catalog that declares none is a legacy (<= 2) catalog and loads. Bump when the client learns a
-# new schema's columns.
-SUPPORTED_CATALOG_SCHEMA = 3
+# new schema's columns. Version 4 splits feature_index.parquet into feature_dict.parquet plus feature_id-range
+# shards listed in feature_index_v4_manifest.json (see sddb.features).
+SUPPORTED_CATALOG_SCHEMA = 4
 
 # Columns the client derives on load (not in the published parquet): ``source`` is the lowercased
 # ``study_id`` prefix before ":" (geo, hest, 10x, ...), null for rows without a study_id.
@@ -276,6 +277,18 @@ FEATURE_INDEX_COLUMNS: dict[str, str] = {
     "ref_relations": "list[string]",
     "ref_confidences": "list[double]",
     "gene_xref": "list[string]",
+}
+
+# Schema 4 splits the feature index: one dict row per distinct feature (feature_id is stable within a release
+# only) and index shards of (uid, feature_id) rows sorted by (feature_id, uid).
+FEATURE_DICT_COLUMNS: dict[str, str] = {"feature_id": "int32"} | {
+    c: t for c, t in FEATURE_INDEX_COLUMNS.items() if c not in ("uid", "total_counts", "fraction_obs_detected")
+}
+FEATURE_INDEX_V4_COLUMNS: dict[str, str] = {
+    "uid": "string",
+    "feature_id": "int32",
+    "total_counts": "Float64",
+    "fraction_obs_detected": "Float64",
 }
 
 # Typed-search table (one row per searchable entity); bitset is a packed dataset-membership bitmap.
@@ -375,9 +388,14 @@ def validate(df: pd.DataFrame, *, kind: str = "catalog") -> None:
         columns, required = FEATURE_INDEX_COLUMNS, tuple(FEATURE_INDEX_COLUMNS)
     elif kind == "feature_search":
         columns, required = FEATURE_SEARCH_COLUMNS, tuple(FEATURE_SEARCH_COLUMNS)
+    elif kind == "feature_dict":
+        columns, required = FEATURE_DICT_COLUMNS, tuple(FEATURE_DICT_COLUMNS)
+    elif kind == "feature_index_v4":
+        columns, required = FEATURE_INDEX_V4_COLUMNS, tuple(FEATURE_INDEX_V4_COLUMNS)
     else:
         raise ValueError(
-            f"unknown kind {kind!r}; expected 'catalog', 'gene_index', 'collections', 'feature_index' or 'feature_search'"
+            f"unknown kind {kind!r}; expected 'catalog', 'gene_index', 'collections', 'feature_index', "
+            "'feature_search', 'feature_dict' or 'feature_index_v4'"
         )
 
     missing = [c for c in required if c not in df.columns]
