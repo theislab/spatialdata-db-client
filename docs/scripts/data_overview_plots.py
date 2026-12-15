@@ -8,7 +8,7 @@ import pandas as pd
 
 from sddb import Catalog
 
-RELEASE = "2026-11-26"
+RELEASE = "2026-12-10"
 OUT = Path(__file__).parents[1] / "_static" / "data-overview"
 MM = 1 / 25.4
 BLUE = "#0072B2"
@@ -56,20 +56,46 @@ def main() -> None:
     n = rows(tech.value_counts(), 13, "10 others")
     tb = (m.groupby(tech).size_bytes.sum() / 1e12).astype(float)
     tb = pd.Series({k: tb[k] if k in tb else tb.drop([i for i in n.index if i in tb]).sum() for k in n.index})
-    assert n.sum() == len(m) and abs(tb.sum() - m.size_bytes.sum() / 1e12) < 1e-6 and tech.nunique() == m.technology.nunique() == 23
-    organ = m.tissue_organ.astype(object).where(m.tissue_organ.notna(), "not in the catalog").astype(str).replace({"skin of body": "skin"}).value_counts()
+    assert (
+        n.sum() == len(m)
+        and abs(tb.sum() - m.size_bytes.sum() / 1e12) < 1e-6
+        and tech.nunique() == m.technology.nunique() == 23
+    )
+    organ = (
+        m.tissue_organ.astype(object)
+        .where(m.tissue_organ.notna(), "not in the catalog")
+        .astype(str)
+        .replace({"skin of body": "skin"})
+        .value_counts()
+    )
     known = rows(organ.drop("not in the catalog"), 11, "other organs")
     known["not in the catalog"] = organ["not in the catalog"]
     assert known.sum() == len(m)
     year = pd.to_datetime(m.publication_date, errors="coerce").dt.year
     group = year.map(lambda y: "unknown" if pd.isna(y) else "to 2021" if y <= 2021 else f"{y:.0f}")
     per = (m.groupby(group).size_bytes.sum() / 1e12).astype(float)
-    per = per[["to 2021", "2022", "2023", "2024", "2025", "2026", "unknown"]].rename({"2026": "2026, to Nov", "unknown": "no date"})
-    plt.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"], "font.size": 7, "svg.fonttype": "path",
-                         "axes.spines.top": False, "axes.spines.right": False, "axes.linewidth": 0.5, "xtick.major.width": 0.5,
-                         "xtick.labelsize": 6, "xtick.major.size": 2.5, "savefig.transparent": True})
+    per = per[["to 2021", "2022", "2023", "2024", "2025", "2026", "unknown"]].rename(
+        {"2026": "2026, to Dec", "unknown": "no date"}
+    )
+    plt.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+            "font.size": 7,
+            "svg.fonttype": "path",
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.linewidth": 0.5,
+            "xtick.major.width": 0.5,
+            "xtick.labelsize": 6,
+            "xtick.major.size": 2.5,
+            "savefig.transparent": True,
+        }
+    )
     for theme, (text, muted) in THEMES.items():
-        plt.rcParams.update({k: text for k in ("text.color", "axes.labelcolor", "axes.edgecolor", "xtick.color", "ytick.color")})
+        plt.rcParams.update(
+            dict.fromkeys(("text.color", "axes.labelcolor", "axes.edgecolor", "xtick.color", "ytick.color"), text)
+        )
         blue = BLUE if theme == "light" else "#56B4E9"
         fig, (a, b) = plt.subplots(1, 2, figsize=(160 * MM, 68 * MM), sharey=True, layout="constrained")
         bars(a, n, "Number of datasets", ",.0f", ("10 others",), blue, muted)
