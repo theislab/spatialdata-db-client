@@ -4,7 +4,7 @@ SpatialData-DB is a public collection of spatial omics datasets in one format. S
 
 The collection is made for people who develop methods, train models or compare studies. In the original repositories, each study has its own file formats and names. Here you can filter all studies with the same terms and load them with the same code.
 
-The numbers on this page are from the catalog release of 2026-11-26, which has 16,564 datasets from 1,754 studies and 23 technologies. The datasets have 10.91 TB in total (1 TB is 10^12 bytes).
+The numbers on this page are from the catalog release of 2026-12-10, which has 20,971 datasets from 2,061 studies and 23 technologies. The datasets have 12.40 TB in total (1 TB is 10^12 bytes).
 
 :::{note}
 Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work, and the loading examples on this page will work again when downloads resume.
@@ -12,16 +12,16 @@ Public downloads are paused for maintenance. The catalog and the [website]({{ si
 
 ## What's in the database
 
-A dataset is one measured sample, for example a tissue section or a small region of a section. The median dataset has 99 MB and the largest has 95.5 GB. Xenium datasets are 13% of the collection by number, and they make up half of its size.
+A dataset is one measured sample, for example a tissue section or a small region of a section. The median dataset has 64 MB and the largest has 95.5 GB. Xenium datasets are 11% of the collection by number, and they make up 53% of its size.
 
 ```{image} ../_static/data-overview/technologies-light.svg
 :class: only-light
-:alt: Number of datasets and size in terabytes for 13 technologies and 10 others. Visium has the most datasets (5,051), and Xenium the largest size (5.50 TB).
+:alt: Number of datasets and size in terabytes for 13 technologies and 10 others. Visium has the most datasets (6,541), and Xenium the largest size (6.59 TB).
 ```
 
 ```{image} ../_static/data-overview/technologies-dark.svg
 :class: only-dark
-:alt: Number of datasets and size in terabytes for 13 technologies and 10 others. Visium has the most datasets (5,051), and Xenium the largest size (5.50 TB).
+:alt: Number of datasets and size in terabytes for 13 technologies and 10 others. Visium has the most datasets (6,541), and Xenium the largest size (6.59 TB).
 ```
 
 The technologies differ in what they measure and in what one measurement covers. {doc}`assays` describes some of them, and these are the main groups:
@@ -31,23 +31,23 @@ The technologies differ in what they measure and in what one measurement covers.
 - Imaging of proteins: MIBI-TOF, imaging mass cytometry and PhenoCycler measure a set of proteins with labelled antibodies.
 - Mass spectrometry imaging: MALDI and DESI measure molecules such as metabolites in each pixel.
 
-By measured molecule, 9,843 datasets have RNA, 5,426 have proteins, 1,297 have metabolites and 119 have epigenomic marks, which are chemical changes on DNA or its packaging. A total of 121 datasets have two of them and are counted twice.
+By measured molecule, 12,696 datasets have RNA, 6,912 have proteins, 1,377 have metabolites and 119 have epigenomic marks, which are chemical changes on DNA or its packaging. A total of 133 datasets have two of them and are counted twice.
 
-The datasets contain 465 million cells, 85 million pixels, 83 million bins and 16 million spots. Another 41 million observations, in 567 datasets, have no unit in the catalog.
+The datasets contain 509 million cells, 86 million pixels, 83 million bins and 29 million spots. Another 4 million observations, in 567 datasets, have no unit in the catalog.
 
-Most datasets are from human (12,378) or mouse (3,743) tissue, and 30 further organisms have 443 datasets together. The left plot shows the organs. The right plot groups the size of the datasets by the year in which the source made them public, so it isn't the growth of this collection itself.
+Most datasets are from human (15,099) or mouse (5,275) tissue, and 44 further organisms have 597 datasets together. The left plot shows the organs. The right plot groups the size of the datasets by the year in which the source made them public, so it isn't the growth of this collection itself.
 
 ```{image} ../_static/data-overview/organs-growth-light.svg
 :class: only-light
-:alt: Left, number of datasets per organ, with brain (4,425) and breast (2,453) first. Right, size by the year in which the source made the data public, from 0.40 TB in 2022 to 5.09 TB in 2026 until November.
+:alt: Left, number of datasets per organ, with brain (5,276) and breast (3,249) first. Right, size by the year in which the source made the data public, from 0.43 TB in 2022 to 5.71 TB in 2026 until December.
 ```
 
 ```{image} ../_static/data-overview/organs-growth-dark.svg
 :class: only-dark
-:alt: Left, number of datasets per organ, with brain (4,425) and breast (2,453) first. Right, size by the year in which the source made the data public, from 0.40 TB in 2022 to 5.09 TB in 2026 until November.
+:alt: Left, number of datasets per organ, with brain (5,276) and breast (3,249) first. Right, size by the year in which the source made the data public, from 0.43 TB in 2022 to 5.71 TB in 2026 until December.
 ```
 
-The sources are GEO (6,237), the BioImage Archive (4,341), Zenodo (1,236), data that we identify by the DOI of a publication or deposit (1,052), and 15 other sources with 3,693 datasets together. Five datasets have no source in the catalog. The same tissue section can occur in more than one dataset, for example when it was measured twice or deposited again. The catalog marks the cases we know in `same_section_group`, and that list isn't complete. The [statistics page]({{ site_url }}/stats/) has more charts.
+The sources are GEO (8,407), the BioImage Archive (4,347), Zenodo (3,072), data that we identify by the DOI of a publication or deposit (1,052), and 15 other sources with 4,088 datasets together. Five datasets have no source in the catalog. The same tissue section can occur in more than one dataset, for example when it was measured twice or deposited again. The catalog marks the cases we know in `same_section_group`, and that list isn't complete. The [statistics page]({{ site_url }}/stats/) has more charts.
 
 ## What a dataset looks like
 
@@ -61,7 +61,7 @@ Each dataset is one `.zarr` folder in the SpatialData format. The folder holds u
 | Shapes | Positions of spots and bins, or outlines of cells | GeoParquet |
 | Tables | Counts or intensities per cell, spot, bin or pixel, with annotations | Zarr, in the layout of [AnnData](https://anndata.readthedocs.io) |
 
-Which elements a dataset has depends on the technology and on what the authors deposited. The plot covers the 15,810 datasets that list their elements in the catalog. The list is missing for 740 Visium and 14 Visium HD datasets.
+Which elements a dataset has depends on the technology and on what the authors deposited. The plot covers the 20,966 datasets that list their elements in the catalog. The list is missing for 5 Visium HD datasets.
 
 ```{image} ../_static/data-overview/elements-light.svg
 :class: only-light
@@ -137,20 +137,21 @@ Every dataset keeps the license or terms of its source, and the collection has n
 
 | License or terms | Datasets | Marked non-commercial |
 |---|---:|---|
-| [NCBI GEO policy](https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html) | 6,148 | no |
-| CC BY 4.0 | 4,874 | no |
-| CC0 1.0 | 3,537 | no |
+| [NCBI GEO policy](https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html) | 8,318 | no |
+| CC BY 4.0 | 6,866 | no |
+| CC0 1.0 | 3,767 | no |
 | CC BY-NC-SA 4.0 | 1,072 | yes |
-| [EMBL-EBI terms of use](https://www.ebi.ac.uk/about/terms-of-use/) | 621 | no |
+| [EMBL-EBI terms of use](https://www.ebi.ac.uk/about/terms-of-use/) | 635 | no |
 | CC BY-NC 4.0 | 240 | yes |
+| CC BY-NC 3.0 | 1 | yes |
 | [Allen Institute terms of use](https://alleninstitute.org/terms-of-use/) | 64 | yes |
 | Unknown | 5 | yes, as a precaution |
 | Bruker, terms pending | 3 | yes, as a precaution |
 
-A total of 1,384 datasets (8.4%) are marked non-commercial. For GEO and EMBL-EBI (6,769 datasets), the table names the terms of the repository, and the authors may not have chosen a license. A "no" in the last column means that we know of no non-commercial restriction, and it doesn't replace reading the terms. {doc}`../tutorials/04_citations_and_licences` shows how to filter by license and how to cite the studies.
+A total of 1,385 datasets (6.6%) are marked non-commercial. Of these, 1,313 (6.3% of all datasets) have a Creative Commons non-commercial license (CC BY-NC or CC BY-NC-SA), and the other 72 have the Allen Institute terms, unknown terms or pending terms, which we treat as non-commercial. For GEO and EMBL-EBI (8,953 datasets), the table names the terms of the repository, and the authors may not have chosen a license. A "no" in the last column means that we know of no non-commercial restriction, and it doesn't replace reading the terms. {doc}`../tutorials/04_citations_and_licences` shows how to filter by license and how to cite the studies.
 
 ## Versions and contact
 
-The catalog is released under a date, for example `catalog-2026-11-26`, and you can load the rows of an older release by its date. When we convert a dataset again, the new files replace the old ones, so keep your own copy of the data if you need to reproduce a result. {doc}`db-stack` describes how to detect such changes.
+The catalog is released under a date, for example `catalog-2026-12-10`, and you can load the rows of an older release by its date. When we convert a dataset again, the new files replace the old ones, so keep your own copy of the data if you need to reproduce a result. {doc}`db-stack` describes how to detect such changes.
 
 Please report problems, questions and concerns about rights as [GitHub issues](https://github.com/theislab/spatialdata-db-client/issues).
