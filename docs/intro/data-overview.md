@@ -108,7 +108,7 @@ The catalog is one Parquet file with one row per dataset. These are some of its 
 | `size_bytes` | Size of the dataset | integer | `33054210` |
 | `zarr_url` | Address of the dataset | text | `s3://spatialdata-db-eu-central-1/.lamindb/VkGigAlvHGdpmGVG.zarr` |
 
-{doc}`../reference/catalog-columns` lists every column. The datasets are in the S3 bucket `spatialdata-db-eu-central-1` of the AWS Open Data program, and each one is named after the first 16 characters of its `uid`. The names have no other meaning, so use the catalog to find a dataset. Downloads from the bucket are logged; see the [privacy notice](https://www.spatialdata-db.com/privacy/).
+{doc}`../reference/catalog-columns` lists every column. The datasets are in the S3 bucket `spatialdata-db-eu-central-1` of the AWS Open Data program, and each one is named after the first 16 characters of its `uid`. The names have no other meaning, so use the catalog to find a dataset. Downloads from the bucket are logged; see the [privacy notice]({{ site_url }}/privacy/).
 
 ## Finding and loading data
 
