@@ -113,3 +113,10 @@ def test_canary_spatialdata_remote_read_zarr():
 
     sdata = read_zarr(UPath(PUBLIC_URL, **storage_options(PUBLIC_URL)))
     assert len(sdata.tables) > 0
+
+
+def test_proxy_url_aws_open_data_bucket_is_direct():
+    assert (
+        proxy_url("s3://spatialdata-db-eu-central-1/.lamindb/x.zarr/zarr.json")
+        == "https://spatialdata-db-eu-central-1.s3.eu-central-1.amazonaws.com/.lamindb/x.zarr/zarr.json"
+    )

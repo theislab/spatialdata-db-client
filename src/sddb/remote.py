@@ -43,10 +43,12 @@ def storage_options(url: str) -> dict[str, Any]:
 
 
 _PROXY = "https://aws.eu-central-1.lamin.ai/storage/s3/"
+# Buckets read straight over https, without the proxy: the AWS Open Data bucket.
+_DIRECT = {"spatialdata-db-eu-central-1": "https://spatialdata-db-eu-central-1.s3.eu-central-1.amazonaws.com"}
 
 
 def proxy_url(url: str) -> str:
-    """Rewrite ``s3://bucket/key`` to the LaminHub CORS proxy URL; other URLs pass through.
+    """Rewrite ``s3://bucket/key`` to the LaminHub CORS proxy URL (the AWS Open Data bucket: its own https origin); other URLs pass through.
 
     The proxy wants the bucket followed by an encoded slash (``bucket%2F/key``); a plain ``bucket/key`` gets
     400 "No path provided".
@@ -54,6 +56,8 @@ def proxy_url(url: str) -> str:
     if not url.startswith("s3://"):
         return url
     bucket, _, key = url[len("s3://") :].partition("/")
+    if bucket in _DIRECT:  # CORS set on the bucket itself (range reads verified), no proxy needed
+        return f"{_DIRECT[bucket]}/{key}"
     return f"{_PROXY}{bucket}%2F/{key}"
 
 

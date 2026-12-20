@@ -19,7 +19,10 @@ if TYPE_CHECKING:
     from spatialdata import SpatialData
 
 # The public buckets' https origins, as the website builds them (src/lib/inventory-core.mjs httpsUrl).
-_S3_HTTPS = {"scverse-spatial-eu-central-1": "https://scverse-spatial-eu-central-1.s3.eu-central-1.amazonaws.com"}
+_S3_HTTPS = {
+    "scverse-spatial-eu-central-1": "https://scverse-spatial-eu-central-1.s3.eu-central-1.amazonaws.com",
+    "spatialdata-db-eu-central-1": "https://spatialdata-db-eu-central-1.s3.eu-central-1.amazonaws.com",  # AWS Open Data bucket
+}
 _MERFISHEYES = "https://www.merfisheyes.com/spatialdata-viewer/from-s3?url="
 
 
