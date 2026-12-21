@@ -96,7 +96,40 @@ class Dataset:
         from sddb.cohort import SpatialDataCohort
 
         cohort = SpatialDataCohort(self._row.to_frame().T, source=self._source)
-        return cohort.to_list(elements=elements, dest=dest, workers=1, max_fetch_gb=max_fetch_gb)[0]
+        try:
+            return cohort.to_list(elements=elements, dest=dest, workers=1, max_fetch_gb=max_fetch_gb)[0]
+        except (FileNotFoundError, RuntimeError) as err:
+            if "re-versioned or retired" not in str(err):
+                raise
+            current = self._current_version()
+        return current.to_sdata(elements=elements, dest=dest, max_fetch_gb=max_fetch_gb)
+
+    def _current_version(self) -> Dataset:
+        """This record in the latest catalog, for a store that is gone because the record changed after its release.
+
+        Warns when it was re-versioned (same sddb_id, another uid); raises FileNotFoundError when it was retired.
+        """
+        import warnings
+
+        from sddb.catalog import Catalog
+
+        release = getattr(self._source, "release", None) or "this catalog release"
+        latest = Catalog()
+        df = latest.to_df()
+        rows = df[df["sddb_id"] == self._row.get("sddb_id")] if "sddb_id" in df.columns else df.iloc[:0]
+        if rows.empty or rows.iloc[0]["uid"] == self._row.get("uid"):
+            raise FileNotFoundError(
+                f"{self._row.get('uid')} was retired after {release} and has no store any more; "
+                "the current catalog (Catalog()) no longer lists it."
+            )
+        row = rows.iloc[0]
+        warnings.warn(
+            f"{self._row.get('uid')} was re-versioned since {release}; loading the current version {row['uid']} "
+            f"(catalog {latest.release or 'latest'}).",
+            UserWarning,
+            stacklevel=3,
+        )
+        return Dataset(row, source=latest._source())
 
     def _local_store(self, elements: Sequence[str] | None = None, *, max_fetch_gb: float | None = None) -> Path:
         """The local path of the store, fetched into the cache like :meth:`to_sdata` if remote, not read.

@@ -123,6 +123,16 @@ def test_proxy_url_aws_open_data_bucket_is_direct():
 
 
 def test_current_url_moves_the_old_bucket_only():
-    assert current_url("s3://scverse-spatial-eu-central-1/.lamindb/A.zarr") == "s3://spatialdata-db-eu-central-1/.lamindb/A.zarr"
+    assert (
+        current_url("s3://scverse-spatial-eu-central-1/.lamindb/A.zarr")
+        == "s3://spatialdata-db-eu-central-1/.lamindb/A.zarr"
+    )
     for same in ("s3://spatialdata-db-eu-central-1/.lamindb/A.zarr", "s3://other/x.zarr", "/local/a.zarr", None):
         assert current_url(same) == same
+
+
+def test_missing_store_says_reversioned_or_retired(tmp_path):
+    from sddb._fetch import copy_store
+
+    with pytest.raises(FileNotFoundError, match="re-versioned or retired.*Catalog\\(\\)"):
+        copy_store(str(tmp_path / "gone.zarr"), tmp_path / "dest", {})

@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
+from tests._fixtures import make_fixture_catalog
 
 from sddb.catalog import Catalog
-from tests._fixtures import make_fixture_catalog
 
 
 def _cat(tmp_path):

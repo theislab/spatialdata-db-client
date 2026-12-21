@@ -183,7 +183,10 @@ def copy_store(zarr_url: str, dest: Path, options: dict[str, Any]) -> None:
     """Fill ``dest`` with the store at ``zarr_url``; files already there from the same listing are kept."""
     fs, root = fsspec.core.url_to_fs(zarr_url, **options)
     if not fs.exists(root):
-        raise FileNotFoundError(zarr_url)
+        raise FileNotFoundError(
+            f"no store at {zarr_url}: the record was re-versioned or retired after this catalog release. "
+            "Load the current catalog with Catalog() and look the record up by its sddb_id."
+        )
     files = listing(fs, root)
     begin(dest, zarr_url, files)
     get_files(fs, root.rstrip("/"), files, dest)
