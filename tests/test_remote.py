@@ -4,7 +4,7 @@ import pytest
 from tests._fixtures import make_tiny_sdata_zarr
 
 from sddb._cache import cache_dir
-from sddb.remote import elements, open_sdata, proxy_url, storage_options
+from sddb.remote import current_url, elements, open_sdata, proxy_url, storage_options
 
 PUBLIC_URL = "s3://scverse-spatial-eu-central-1/.lamindb/0EQmsj25jtIQuFUT.zarr"
 
@@ -120,3 +120,9 @@ def test_proxy_url_aws_open_data_bucket_is_direct():
         proxy_url("s3://spatialdata-db-eu-central-1/.lamindb/x.zarr/zarr.json")
         == "https://spatialdata-db-eu-central-1.s3.eu-central-1.amazonaws.com/.lamindb/x.zarr/zarr.json"
     )
+
+
+def test_current_url_moves_the_old_bucket_only():
+    assert current_url("s3://scverse-spatial-eu-central-1/.lamindb/A.zarr") == "s3://spatialdata-db-eu-central-1/.lamindb/A.zarr"
+    for same in ("s3://spatialdata-db-eu-central-1/.lamindb/A.zarr", "s3://other/x.zarr", "/local/a.zarr", None):
+        assert current_url(same) == same
