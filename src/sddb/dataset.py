@@ -147,7 +147,7 @@ class Dataset:
         opens it whole. ``max_fetch_gb``: see :meth:`SpatialDataCohort.download`.
 
         A store that is gone because the record was re-versioned after this catalog release loads the current
-        version, with a warning; see :func:`current_record`.
+        version, with a warning (``sddb.dataset.current_record``).
         """
         from sddb.cohort import SpatialDataCohort
 
