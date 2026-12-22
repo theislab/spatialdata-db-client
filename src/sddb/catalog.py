@@ -256,7 +256,9 @@ class Catalog:
         try:
             df = pd.read_parquet(self._path)
         except Exception as err:
-            raise ValueError(f"catalog at {url} is missing or corrupt: {err}") from err
+            raise ValueError(
+                f"catalog at {url} is missing or corrupt: {err}; download it again with Catalog(refresh=True)"
+            ) from err
         for col, dtype in schema.CATALOG_COLUMNS.items():
             if col in df.columns:
                 try:

@@ -51,7 +51,9 @@ def _check_index(path: Path, url: str, kind: str) -> list[str]:
         head = next(pf.iter_batches(batch_size=1000), None)
         df = (head if head is not None else pf.schema_arrow.empty_table()).to_pandas()
     except Exception as err:
-        raise ValueError(f"{name} at {url} is missing or corrupt: {err}") from err
+        raise ValueError(
+            f"{name} at {url} is missing or corrupt: {err}; download it again with Catalog(refresh=True)"
+        ) from err
     for col, dtype in (schema.GENE_INDEX_COLUMNS if kind == "gene_index" else schema.FEATURE_INDEX_COLUMNS).items():
         if col in df.columns and not dtype.startswith("list["):
             try:
