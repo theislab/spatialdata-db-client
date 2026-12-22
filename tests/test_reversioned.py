@@ -43,7 +43,7 @@ def _old(uid, sddb_id):
 
 
 def test_reversioned_record_loads_its_current_version_with_a_warning(fake):
-    with pytest.warns(UserWarning, match="8cigH20SMcJMx5k00000 was re-versioned.*current version 8cigH20SMcJMx5k00001"):
+    with pytest.warns(UserWarning, match="8cigH20SMcJMx5k00000 from catalog .* is no longer current; loading 8cigH20SMcJMx5k00001, the current version of sddb_a"):
         assert _old("8cigH20SMcJMx5k00000", "sddb_a").to_sdata() == "sdata:8cigH20SMcJMx5k00001"
 
 

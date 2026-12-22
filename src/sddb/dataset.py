@@ -107,7 +107,8 @@ class Dataset:
     def _current_version(self) -> Dataset:
         """This record in the latest catalog, for a store that is gone because the record changed after its release.
 
-        Warns when it was re-versioned (same sddb_id, another uid); raises FileNotFoundError when it was retired.
+        Warns when the latest catalog has another uid for the same sddb_id (re-versioned or re-published) and
+        returns that; raises FileNotFoundError when the sddb_id is gone (retired).
         """
         import warnings
 
@@ -124,8 +125,8 @@ class Dataset:
             )
         row = rows.iloc[0]
         warnings.warn(
-            f"{self._row.get('uid')} was re-versioned since {release}; loading the current version {row['uid']} "
-            f"(catalog {latest.release or 'latest'}).",
+            f"{self._row.get('uid')} from catalog {release} is no longer current; loading {row['uid']}, the current "
+            f"version of {self._row.get('sddb_id')} (catalog {latest.release or 'latest'}).",
             UserWarning,
             stacklevel=3,
         )
