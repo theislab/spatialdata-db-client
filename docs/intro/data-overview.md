@@ -6,10 +6,6 @@ The collection is made for people who develop methods, train models or compare s
 
 The numbers on this page are from the catalog release of 2026-12-10, which has 20,971 datasets from 2,061 studies and 23 technologies. The datasets have 12.40 TB in total (1 TB is 10^12 bytes).
 
-:::{note}
-Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work, and the loading examples on this page will work again when downloads resume.
-:::
-
 ## What's in the database
 
 A dataset is one measured sample, for example a tissue section or a small region of a section. The median dataset has 64 MB and the largest has 95.5 GB. Xenium datasets are 11% of the collection by number, and they make up 53% of its size.
@@ -110,9 +106,9 @@ The catalog is one Parquet file with one row per dataset. These are some of its 
 | `n_features` | Number of measured genes, proteins or other features | integer | `36601` |
 | `license` | License or terms of the source | text | `ncbi-geo-policy` |
 | `size_bytes` | Size of the dataset | integer | `33054210` |
-| `zarr_url` | Address of the dataset | text | `s3://scverse-spatial-eu-central-1/.lamindb/VkGigAlvHGdpmGVG.zarr` |
+| `zarr_url` | Address of the dataset | text | `s3://spatialdata-db-eu-central-1/.lamindb/VkGigAlvHGdpmGVG.zarr` |
 
-{doc}`../reference/catalog-columns` lists every column. The datasets are in the S3 bucket `scverse-spatial-eu-central-1`, and each one is named after the first 16 characters of its `uid`. The names have no other meaning, so use the catalog to find a dataset. Downloads from the bucket are logged; see the [privacy notice]({{ site_url }}/privacy/).
+{doc}`../reference/catalog-columns` lists every column. The datasets are in the S3 bucket `spatialdata-db-eu-central-1` of the AWS Open Data program, and each one is named after the first 16 characters of its `uid`. The names have no other meaning, so use the catalog to find a dataset. Downloads from the bucket are logged; see the [privacy notice]({{ site_url }}/privacy/).
 
 ## Finding and loading data
 

@@ -7,10 +7,10 @@ Lean read client for the spatialdata-db spatial-omics collection: query the cata
 ## Install
 
 ```bash
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
+pip install spatialdata-db
 ```
 
-This installs the alpha release, v0.3.0. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.3.0`.
+This installs the alpha release, v0.3.0, from PyPI (the module is `sddb`; the PyPI package `sddb` is unrelated). From GitHub: `pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"`. The `main` branch may be ahead of the release.
 
 ## Usage
 
@@ -34,7 +34,7 @@ cat.query(organism="human")
 
 `from_file` accepts absolute or relative paths and `file://` URLs, and validates the file against the catalog schema.
 
-Catalog schema version: the client loads any catalog up to schema version `3`; a catalog cut under a newer schema is refused with a clear error asking you to upgrade (`pip install -U "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client"`; the distribution is `spatialdata-db`, not on PyPI). A legacy catalog that declares no version loads unchanged.
+Catalog schema version: the client loads any catalog up to schema version `3`; a catalog cut under a newer schema is refused with a clear error asking you to upgrade (`pip install -U spatialdata-db`; the distribution is `spatialdata-db`, not `sddb`). A legacy catalog that declares no version loads unchanged.
 
 Remote datasets: query the catalog, inspect with `elements()` (no download), or load it with `to_sdata()` (copies the store to the cache). Lazy/partial remote open is not supported yet (spatialdata upstream limitation); local stores open lazily.
 

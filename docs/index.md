@@ -29,21 +29,25 @@ This Python client queries the catalog by technology, tissue, organism, gene or 
 
 :::{tab-item} pip
 ```bash
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
+pip install spatialdata-db
 ```
 :::
 
 :::{tab-item} uv
 ```bash
-uv pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
+uv pip install spatialdata-db
+```
+:::
+
+:::{tab-item} GitHub
+```bash
+pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
 ```
 :::
 
 ::::
 
-This installs the alpha release, v0.3.0. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.3.0`.
-
-The client needs Python 3.12 or newer. It is not on PyPI yet, so install it from GitHub.
+This installs the alpha release, v0.3.0, from PyPI. The package is called `spatialdata-db` and its module `sddb`; the name `sddb` on PyPI belongs to an unrelated package. The `main` branch on GitHub may be ahead of the release. The client needs Python 3.12 or newer.
 
 ## Quick example
 
