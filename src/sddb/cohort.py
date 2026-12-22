@@ -564,13 +564,16 @@ class SpatialDataCohort(Sequence[Dataset]):
                     pool.map(lambda p: _localize_to_cache(p[0], list(elements), p[1]), zip(urls, roots, strict=True))
                 )
         if dest is not None:
-            failed = [
-                e.uid
+            bad = [
+                e
                 for e in self.download(dest, workers=workers, max_fetch_gb=max_fetch_gb).entries
                 if e.status != "complete"
             ]
-            if failed:
-                raise RuntimeError(f"download failed for {failed}; see {Path(dest) / 'manifest.json'}")
+            if bad:
+                why = next((e.error for e in bad if e.error), "")
+                raise RuntimeError(
+                    f"download failed for {[e.uid for e in bad]}; see {Path(dest) / 'manifest.json'}. {why}".rstrip()
+                )
             return [Path(dest) / f"{uid}.zarr" for uid in self._df["uid"]]
         root = cache_dir() / "stores"
         todo = {

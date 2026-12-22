@@ -140,6 +140,10 @@ class CohortManifest:
             members = pd.read_parquet(p.parent / head["members_ref"])
         else:
             members = pd.DataFrame(head["members"], columns=head.get("members_columns"))
+        from sddb.remote import current_url
+
+        if "zarr_url" in members.columns:  # manifests written before the bucket move
+            members["zarr_url"] = members["zarr_url"].map(current_url)
         raw = head["source"]
         # sha256 and release are absent in old manifests
         src = Source(url=raw["url"], version=raw["version"], sha256=raw.get("sha256"), release=raw.get("release"))

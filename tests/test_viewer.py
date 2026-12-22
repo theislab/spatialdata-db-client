@@ -23,6 +23,14 @@ def test_viewer_url_is_the_websites_merfisheyes_link():
     )
 
 
+def test_viewer_url_for_the_aws_open_data_bucket():
+    d = _row("s3://spatialdata-db-eu-central-1/.lamindb/HgHSRxH91i5EbUZO.zarr")
+    assert d.viewer_url() == (
+        _MFE
+        + "https%3A%2F%2Fspatialdata-db-eu-central-1.s3.eu-central-1.amazonaws.com%2F.lamindb%2FHgHSRxH91i5EbUZO.zarr"
+    )
+
+
 def test_no_viewer_outside_a_public_bucket(monkeypatch):
     seen = []
     monkeypatch.setattr("webbrowser.open", seen.append)

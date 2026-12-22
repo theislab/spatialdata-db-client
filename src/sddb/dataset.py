@@ -19,7 +19,10 @@ if TYPE_CHECKING:
     from spatialdata import SpatialData
 
 # The public buckets' https origins, as the website builds them (src/lib/inventory-core.mjs httpsUrl).
-_S3_HTTPS = {"scverse-spatial-eu-central-1": "https://scverse-spatial-eu-central-1.s3.eu-central-1.amazonaws.com"}
+_S3_HTTPS = {
+    "scverse-spatial-eu-central-1": "https://scverse-spatial-eu-central-1.s3.eu-central-1.amazonaws.com",
+    "spatialdata-db-eu-central-1": "https://spatialdata-db-eu-central-1.s3.eu-central-1.amazonaws.com",  # AWS Open Data bucket
+}
 _MERFISHEYES = "https://www.merfisheyes.com/spatialdata-viewer/from-s3?url="
 
 
@@ -93,7 +96,41 @@ class Dataset:
         from sddb.cohort import SpatialDataCohort
 
         cohort = SpatialDataCohort(self._row.to_frame().T, source=self._source)
-        return cohort.to_list(elements=elements, dest=dest, workers=1, max_fetch_gb=max_fetch_gb)[0]
+        try:
+            return cohort.to_list(elements=elements, dest=dest, workers=1, max_fetch_gb=max_fetch_gb)[0]
+        except (FileNotFoundError, RuntimeError) as err:
+            if "re-versioned or retired" not in str(err):
+                raise
+            current = self._current_version()
+        return current.to_sdata(elements=elements, dest=dest, max_fetch_gb=max_fetch_gb)
+
+    def _current_version(self) -> Dataset:
+        """This record in the latest catalog, for a store that is gone because the record changed after its release.
+
+        Warns when the latest catalog has another uid for the same sddb_id (re-versioned or re-published) and
+        returns that; raises FileNotFoundError when the sddb_id is gone (retired).
+        """
+        import warnings
+
+        from sddb.catalog import Catalog
+
+        release = getattr(self._source, "release", None) or "this catalog release"
+        latest = Catalog()
+        df = latest.to_df()
+        rows = df[df["sddb_id"] == self._row.get("sddb_id")] if "sddb_id" in df.columns else df.iloc[:0]
+        if rows.empty or rows.iloc[0]["uid"] == self._row.get("uid"):
+            raise FileNotFoundError(
+                f"{self._row.get('uid')} was retired after {release} and has no store any more; "
+                "the current catalog (Catalog()) no longer lists it."
+            )
+        row = rows.iloc[0]
+        warnings.warn(
+            f"{self._row.get('uid')} from catalog {release} is no longer current; loading {row['uid']}, the current "
+            f"version of {self._row.get('sddb_id')} (catalog {latest.release or 'latest'}).",
+            UserWarning,
+            stacklevel=3,
+        )
+        return Dataset(row, source=latest._source())
 
     def _local_store(self, elements: Sequence[str] | None = None, *, max_fetch_gb: float | None = None) -> Path:
         """The local path of the store, fetched into the cache like :meth:`to_sdata` if remote, not read.

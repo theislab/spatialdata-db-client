@@ -7,7 +7,7 @@ Public downloads are paused for maintenance. The catalog and the [website]({{ si
 :::
 
 ```
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
+pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
 ```
 
 ## sddb-cli
@@ -114,7 +114,7 @@ A study without an entry in the published `citations.bib` gets a fallback entry 
 The MCP server speaks stdio and exposes the catalog to an agent. Install the extra:
 
 ```
-pip install "spatialdata-db[mcp] @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
+pip install "spatialdata-db[mcp] @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
 ```
 
 ### Claude Desktop
