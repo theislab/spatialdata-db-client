@@ -7,9 +7,9 @@ This page takes the six 10x Atera slides of catalog release 2026-11-12, writes t
 The `loader` extra installs squidpy, dask-image, pydantic and snakemake. spatialbatch is not on PyPI yet, so it is installed from git, and annbatch comes from PyPI. With `uv pip install`, pass `--no-sources`: spatialbatch's own `pyproject.toml` points annbatch at a local checkout (`../annbatch`), which uv would otherwise try to follow.
 
 ```bash
-pip install "spatialdata-db[loader] @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0" "annbatch>=0.3.1" \
+pip install "spatialdata-db[loader]" "annbatch>=0.3.1" \
     "spatialbatch @ git+https://github.com/timtreis/spatialbatch@feat/loader-api"
-# or: uv pip install --no-sources "spatialdata-db[loader] @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0" "annbatch>=0.3.1" "spatialbatch @ git+..."
+# or: uv pip install --no-sources "spatialdata-db[loader]" "annbatch>=0.3.1" "spatialbatch @ git+..."
 python -c "import sddb.loader, spatialbatch, annbatch; print(annbatch.__version__)"  # 0.3.1 here
 ```
 

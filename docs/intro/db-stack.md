@@ -2,10 +2,6 @@
 
 The client reads a published **catalog** (one row per dataset) and then copies the SpatialData stores it points to, or only some of their elements, to a local cache. It doesn't read them lazily from S3. This page explains what you can rely on.
 
-:::{note}
-Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
-:::
-
 ## Release catalogs
 
 Catalogs are published as dated releases named `catalog-YYYY-MM-DD`. `sddb.Catalog()` reads the latest; pin an older one with the `version=` argument:
@@ -14,7 +10,7 @@ Catalogs are published as dated releases named `catalog-YYYY-MM-DD`. `sddb.Catal
 import sddb
 
 cat = sddb.Catalog()                      # latest release
-cat = sddb.Catalog(version="2026-11-26")  # catalog-2026-11-26
+cat = sddb.Catalog(version="2026-12-22")  # catalog-2026-12-22
 ```
 
 ## Validation status and tiers
@@ -33,7 +29,7 @@ Datasets keep their original license, in the `license` column. Two boolean colum
 
 ## Where the bytes live
 
-Each row's `zarr_url` points to a SpatialData Zarr store on S3. The stores are public, but downloads are paused at the moment. Stores are registered in the Lamin instance [scverse/spatialdata-db](https://lamin.ai/scverse/spatialdata-db). Remote stores are copied to the local cache once, then reused:
+Each row's `zarr_url` points to a SpatialData Zarr store on S3. The stores are public, in the AWS Open Data bucket `spatialdata-db-eu-central-1`. Stores are registered in the Lamin instance [scverse/spatialdata-db](https://lamin.ai/scverse/spatialdata-db). Remote stores are copied to the local cache once, then reused:
 
 ```python
 hits = cat.query(technology="Visium", tissue="lung")
