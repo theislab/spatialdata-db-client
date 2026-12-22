@@ -22,7 +22,7 @@ _ELEMENT_KINDS = ("images", "labels", "points", "shapes", "tables")
 
 
 def storage_options(url: str) -> dict[str, Any]:
-    """Return fsspec storage options: anonymous, or the caller's Lamin login if the bucket refuses that.
+    """Return fsspec storage options: anonymous.
 
     Parameters
     ----------
@@ -31,13 +31,12 @@ def storage_options(url: str) -> dict[str, Any]:
 
     Returns
     -------
-    ``{"anon": True}`` for S3 (with ``{"session": ...}`` for a bucket that refuses anonymous reads, see
-    :mod:`sddb._access`), otherwise ``{}``.
+    ``{"anon": True}`` for S3, otherwise ``{}``.
 
     Raises
     ------
     BucketAccessError
-        If the bucket refuses anonymous reads and there is no login that may read it.
+        If the bucket refuses an anonymous read.
     """
     return _access.options(url) if url.startswith("s3://") else {}
 

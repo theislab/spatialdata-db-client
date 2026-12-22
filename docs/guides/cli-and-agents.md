@@ -81,7 +81,7 @@ Dataset: [`xVK6T0rajFTgOKci0000`]({{ site_url }}/datasets/visium-hd-bone-element
 
 ### genes
 
-List datasets that express all the given genes (symbols or Ensembl ids). With one gene, datasets are ranked by the fraction of observations in which it is detected. The first call downloads the gene index of all datasets (about 1.3 GB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB of memory and takes about 15 seconds.
+List datasets that express all the given genes (symbols or Ensembl ids). With one gene, datasets are ranked by the fraction of observations in which it is detected. The first call downloads the gene index of all datasets (about 2 GB, downloaded once and cached), and lookups read it in batches, so a lookup needs well under 1 GB of memory and takes about 15 seconds.
 
 ```
 $ sddb-cli genes EPCAM --limit 3

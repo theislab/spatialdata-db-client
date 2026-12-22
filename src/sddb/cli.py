@@ -214,7 +214,7 @@ def genes(
 ) -> None:
     """List datasets expressing all GENES (one gene: ranked by fraction of observations detected).
 
-    The first call downloads the cross-dataset gene index (about 1.3 GB, one-time; cached and read in batches).
+    The first call downloads the cross-dataset gene index (about 2 GB, one-time; cached and read in batches).
     """
     val = _validation(validation)
     try:
