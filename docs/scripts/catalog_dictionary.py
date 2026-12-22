@@ -7,7 +7,7 @@ import pandas as pd
 from sddb import Catalog
 from sddb._catalog_schema import CATALOG_COLUMNS, DERIVED_COLUMNS, FACETS, RANGE_COLUMNS
 
-RELEASE = "2026-11-26"
+RELEASE = "2026-12-22"
 EXAMPLE = "7q6h5acppM7SuuOq0000"  # a Xenium dataset; columns it leaves empty take the first non-empty value
 OUT = Path(__file__).parents[1] / "reference" / "_catalog_dictionary.md"
 
