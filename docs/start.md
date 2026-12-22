@@ -10,16 +10,16 @@ Public downloads are paused for maintenance. The catalog and the [website]({{ si
 ## Install
 
 ```bash
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
+pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
 ```
 
 or, with uv:
 
 ```bash
-uv pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.2.0"
+uv pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
 ```
 
-This installs the alpha release, v0.2.0. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.2.0`. The package needs Python 3.12 or newer. It is not on PyPI yet, so install it from GitHub. The name `sddb` on PyPI belongs to an unrelated package.
+This installs the alpha release, v0.3.0. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.3.0`. The package needs Python 3.12 or newer. It is not on PyPI yet, so install it from GitHub. The name `sddb` on PyPI belongs to an unrelated package.
 
 The client keeps its cache in the user cache directory of the platform, in a folder called `sddb`. Set `SDDB_CACHE_DIR` to put it somewhere else, for example on a larger disk. The first call to `Catalog()` downloads the catalog (under 10 MB) from a GitHub release. Later calls check for a newer catalog and download it again only when one has been published.
 

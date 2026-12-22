@@ -269,6 +269,11 @@ class Catalog:
                 raise schema.SchemaError("a schema-3 catalog needs a 'vendor' column")
         except schema.SchemaError as err:
             raise schema.SchemaError(f"catalog at {url} is invalid: {err}") from err
+        from sddb.remote import current_url
+
+        for col in ("zarr_url", "vitessce_url"):  # pinned older releases name the old bucket
+            if col in df.columns:
+                df[col] = df[col].map(current_url).astype(df[col].dtype)
         if "study_id" in df.columns and "source" not in df.columns:
             df["source"] = _derive_source(df["study_id"])
         self._df = df

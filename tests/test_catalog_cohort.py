@@ -1,5 +1,6 @@
 import pandas as pd
 import pytest
+from tests._fixtures import make_fixture_catalog
 
 from sddb.catalog import Catalog
 
@@ -51,3 +52,13 @@ def test_collection(tmp_path):
     assert cat.collection("c-x").freeze().filter == {"collection": "c-x"}
     with pytest.raises(KeyError, match="c-z"):
         cat.collection("c-z")
+
+
+def test_catalog_reads_old_bucket_urls_from_the_new_bucket(tmp_path):
+    df = make_fixture_catalog()
+    assert df["zarr_url"].str.startswith("s3://scverse-spatial-eu-central-1/").all()  # fixture = a pre-move catalog
+    p = tmp_path / "catalog.parquet"
+    df.to_parquet(p)
+    urls = Catalog.from_file(p).to_df()["zarr_url"]
+    assert urls.str.startswith("s3://spatialdata-db-eu-central-1/.lamindb/").all()
+    assert list(urls.str.split("/").str[-1]) == list(df["zarr_url"].str.split("/").str[-1])  # same keys
