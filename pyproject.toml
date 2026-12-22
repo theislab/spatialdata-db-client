@@ -76,9 +76,12 @@ raw-options = { tag_regex = "^v(?P<version>\\d+\\.\\d+\\.\\d+.*)$", git_describe
 
 [tool.hatch.build.targets.wheel]
 packages = [ "src/sddb" ]
+# pypa/gh-action-pypi-publish v1.14.0 accepts core metadata up to 2.4; newer hatchling writes 2.5 by default
+core-metadata-version = "2.4"
 
 [tool.hatch.build.targets.sdist]
 exclude = [ "/docs", "/tests", "/primers" ]
+core-metadata-version = "2.4"
 
 [tool.ruff]
 line-length = 120
