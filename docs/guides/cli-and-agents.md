@@ -2,12 +2,8 @@
 
 The package installs two commands: `sddb-cli`, a thin command line over the catalog, and `sddb-mcp`, a [Model Context Protocol](https://modelcontextprotocol.io) server that lets an agent such as Claude query the same catalog.
 
-:::{note}
-Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
-:::
-
 ```
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
+pip install spatialdata-db
 ```
 
 ## sddb-cli
@@ -19,13 +15,13 @@ Every command accepts `--catalog <url-or-path>` to use another catalog (default:
 List datasets that match facets, ranges, a gene or free text. `--validation all` includes datasets that did not pass validation (in the current catalog every dataset passes, so this changes nothing yet; filter on `tier` for quality), `--json` emits records instead of a table, and `--gene` (repeatable, requires all) uses the gene index.
 
 ```
-$ sddb-cli query --catalog https://github.com/theislab/spatialdata-db-client/releases/download/catalog-2026-10-28/catalog.parquet --organism human --technology Visium --tissue lung --min-obs 5000
-# catalog 2026-10-28 · 6087 datasets
+$ sddb-cli query --catalog https://github.com/theislab/spatialdata-db-client/releases/download/catalog-2026-12-22/catalog.parquet --organism human --technology Visium --tissue lung --min-obs 5000
+# catalog 2026-12-22 · 22185 datasets
 uid                   technology  organism  tissue  n_obs
-PntNMJy70YLUP8eq0000  Visium      human     lung    6195
-gA0atNHp50LE7usk0000  Visium      human     lung    5218
-B1pHBGo66lQ15oil0000  Visium      human     lung    13002
-KI3j6VpkjaVwuPPY0000  Visium      human     lung    5388
+PntNMJy70YLUP8eq0000  10x_visium  human     lung    6195
+gA0atNHp50LE7usk0001  10x_visium  human     lung    5218
+B1pHBGo66lQ15oil0001  10x_visium  human     lung    13002
+KI3j6VpkjaVwuPPY0001  10x_visium  human     lung    5388
 ```
 Each match has a page on the DB site, e.g., [`PntNMJy70YLUP8eq0000`]({{ site_url }}/datasets/visium-spatial-gene-expression-lung-pntnmjy70ylup8eq0000/).
 
@@ -103,8 +99,8 @@ Datasets: [`EVTMdgu8thDMETSm0000`]({{ site_url }}/datasets/visium-spatial-gene-e
 Write BibTeX for the studies behind the datasets that match the facets or search.
 
 ```
-$ sddb-cli cite --catalog https://github.com/theislab/spatialdata-db-client/releases/download/catalog-2026-10-28/catalog.parquet -o refs.bib --organism mouse --tissue brain --technology Visium
-wrote 276 citations (252 fallback; entries that share a DOI merged) -> refs.bib
+$ sddb-cli cite --catalog https://github.com/theislab/spatialdata-db-client/releases/download/catalog-2026-12-22/catalog.parquet -o refs.bib --organism mouse --tissue brain --technology Visium
+wrote 116 citations (92 fallback; entries that share a DOI merged) -> refs.bib
 ```
 
 A study without an entry in the published `citations.bib` gets a fallback entry that cites its dataset page on the website, and the output line counts those entries. Entries that cite the same DOI, such as the GEO samples of one paper, are merged into one. The command exits with an error if no datasets match at all. See {doc}`../tutorials/04_citations_and_licences` for the fallback format.
@@ -114,7 +110,7 @@ A study without an entry in the published `citations.bib` gets a fallback entry 
 The MCP server speaks stdio and exposes the catalog to an agent. Install the extra:
 
 ```
-pip install "spatialdata-db[mcp] @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
+pip install "spatialdata-db[mcp]"
 ```
 
 ### Claude Desktop

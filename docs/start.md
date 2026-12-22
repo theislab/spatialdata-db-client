@@ -2,10 +2,6 @@
 
 The [DB website]({{ site_url }}) is the place to find data. This page shows what to copy from a dataset or collection page into Python, and where the same steps are in the other docs.
 
-:::{note}
-Public downloads are paused for maintenance. The catalog and the [website]({{ site_url }}) still work.
-:::
-
 (install)=
 ## Install
 
@@ -83,14 +79,14 @@ Add the uids you want, each copied from the chip on a dataset page. `cohort()` n
 
 The catalog changes between releases. Between the releases of 2026-11-17 and 2026-11-26, 742 uids got a new version suffix and 1 stem disappeared, so a script that names data loosely can return other data in the next release. Three things make a reference stable:
 
-- `Catalog(version="2026-11-26")` reads that dated release and always gives the same rows. Without `version`, `Catalog()` reads the rolling `catalog-latest`.
+- `Catalog(version="2026-12-22")` reads that dated release and always gives the same rows. Without `version`, `Catalog()` reads the rolling `catalog-latest`.
 - A full uid pins one version of one dataset. Its 16-character stem resolves to the latest version in the catalog you opened, so it can point at different data in a newer release.
-- A `canonical_key` such as `geo:GSM9778330` names the source record, usually a sample, and is unique in the catalog. The `study_id` names the study or series, here `geo:GSE333974`. The two are equal for 613 of the 16,564 datasets in the release of 2026-11-26. `Catalog.dataset()` accepts a `canonical_key`. A key usually survives when a dataset is replaced by a newer version, so it is a more durable handle than a stem, but check the uid that comes back. Datasets without a `canonical_key` (null in the column) cannot be looked up this way.
+- A `canonical_key` such as `geo:GSM9778330` names the source record, usually a sample, and is unique in the catalog. The `study_id` names the study or series, here `geo:GSE333974`. The two are equal for 643 of the 22,185 datasets in the release of 2026-12-22. `Catalog.dataset()` accepts a `canonical_key`. A key usually survives when a dataset is replaced by a newer version, so it is a more durable handle than a stem, but check the uid that comes back. Datasets without a `canonical_key` (null in the column) cannot be looked up this way.
 
 ```python
 from sddb import Catalog
 
-cat = Catalog(version="2026-11-26")  # a dated release, the same rows every time
+cat = Catalog(version="2026-12-22")  # a dated release, the same rows every time
 ds = cat.dataset("geo:GSM9778330")  # by canonical_key; a uid or a stem works as well
 print(ds.uid)  # the uid of that version, which you can record
 ```
