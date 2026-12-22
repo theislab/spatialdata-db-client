@@ -35,6 +35,11 @@ jobs:
           enable-cache: false
       - name: Build package
         run: uv build
+      - name: Check the build
+        # PyPI rejected a Metadata-Version 2.5 upload once; a build whose version is not the tag must not publish.
+        env:
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: bash .github/check_build.sh "$TAG"
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b # v1.14.0
 
@@ -60,6 +65,11 @@ jobs:
           enable-cache: false
       - name: Build package
         run: uv build
+      - name: Check the build
+        # PyPI rejected a Metadata-Version 2.5 upload once; a build whose version is not the tag must not publish.
+        env:
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: bash .github/check_build.sh "$TAG"
       - name: Publish package distributions to TestPyPI
         uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b # v1.14.0
         with:
