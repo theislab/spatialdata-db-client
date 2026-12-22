@@ -8,7 +8,7 @@ from sddb import Catalog
 
 _ROOT = Path(__file__).parent.parent
 # The release the install instructions pin. To bump: replace the old tag in README.md and docs/*.md, then change this line.
-ALPHA_TAG = "v0.2.0"
+ALPHA_TAG = "v0.3.0"
 # The tutorial notebooks keep the release they were run with (docs/tutorials/index.md says which).
 TUTORIAL_TAG = "v0.1.5"
 
