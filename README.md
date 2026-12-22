@@ -7,10 +7,10 @@ Lean read client for the spatialdata-db spatial-omics collection: query the cata
 ## Install
 
 ```bash
-pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"
+pip install spatialdata-db
 ```
 
-This installs the alpha release, v0.3.0. The `main` branch may be ahead of it, and you get the newest code if you leave out `@v0.3.0`.
+This installs the alpha release, v0.3.0, from PyPI (the module is `sddb`; the PyPI package `sddb` is unrelated). From GitHub: `pip install "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client@v0.3.0"`. The `main` branch may be ahead of the release.
 
 ## Usage
 
