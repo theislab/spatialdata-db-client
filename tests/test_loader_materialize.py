@@ -1044,3 +1044,29 @@ def test_remote_member_fetches_only_the_role_elements(tmp_path):
     )
     assert member.fetched == ["images/he", "tables/table"]
     assert plan["members"]["uidA"]["path"] == str(member._path.absolute())
+
+
+@pytest.mark.parametrize("centres", [None, "0.1.0"])
+def test_a_spatialbatch_that_writes_an_older_encoding_is_refused(monkeypatch, centres):
+    import sys
+    import types
+
+    pkg, io = types.ModuleType("spatialbatch"), types.ModuleType("spatialbatch.io")
+    pkg.__version__ = "0.0.1rc1"
+    if centres:
+        io.CENTRES_VERSION = centres
+    monkeypatch.setitem(sys.modules, "spatialbatch", pkg)
+    monkeypatch.setitem(sys.modules, "spatialbatch.io", io)
+    with pytest.raises(ImportError, match=r"writes encoding version 0\.1\.0.*needs 0\.2\.0.*git\+https"):
+        _materialize._spatialbatch()
+
+
+def test_a_spatialbatch_that_writes_encoding_0_2_is_used(monkeypatch):
+    import sys
+    import types
+
+    pkg, io = types.ModuleType("spatialbatch"), types.ModuleType("spatialbatch.io")
+    io.CENTRES_VERSION = "0.2.0"
+    monkeypatch.setitem(sys.modules, "spatialbatch", pkg)
+    monkeypatch.setitem(sys.modules, "spatialbatch.io", io)
+    assert _materialize._spatialbatch() is pkg
