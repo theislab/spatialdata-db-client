@@ -25,11 +25,12 @@ def test_fallback_resolves_latest_with_warning(monkeypatch, tmp_path):
     present = {"s3://b/latest.zarr"}
     monkeypatch.setattr(m, "_store_exists", lambda url: url in present)
 
-    def _latest_for(source, stem_arg):
-        assert stem_arg == stem
-        return stem + "0002", "s3://b/latest.zarr"
+    def _current(row, source):
+        assert row["uid"] == stem + "0000"
+        warnings.warn("is no longer current; loading the latest", UserWarning, stacklevel=4)
+        return pd.Series({"uid": stem + "0002", "zarr_url": "s3://b/latest.zarr"})
 
-    monkeypatch.setattr(m, "_latest_for_stem", _latest_for)
+    monkeypatch.setattr(m, "current_record", _current)
     monkeypatch.setattr(m, "_lister", lambda url: lambda: 5)  # the size isn't known: it is listed
     captured = {}
     monkeypatch.setattr(
@@ -41,20 +42,21 @@ def test_fallback_resolves_latest_with_warning(monkeypatch, tmp_path):
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         coh.download(tmp_path)
-    assert captured["pairs"] == [(stem + "0000", "s3://b/latest.zarr")]
+    assert captured["pairs"] == [(stem + "0002", "s3://b/latest.zarr")]  # stored under the current uid
     assert any("fall" in str(x.message).lower() or "latest" in str(x.message).lower() for x in w)
     assert w[0].filename == __file__  # points at the caller, not sddb internals
 
 
+def _retired(row, source):
+    raise FileNotFoundError(f"{row['uid']} was retired")
+
+
 def test_missing_store_no_fallback_raises_nonstrict(monkeypatch, tmp_path):
     monkeypatch.setattr(m, "_store_exists", lambda url: False)
+    monkeypatch.setattr(m, "current_record", _retired)
     coh = SpatialDataCohort(pd.DataFrame({"uid": ["u1"], "zarr_url": [str(tmp_path / "nope.zarr")]}))
     with pytest.raises(m.CohortDriftError, match="u1"):
         coh.download(tmp_path / "out")
-
-
-def test_latest_for_stem_no_url_returns_none():
-    assert m._latest_for_stem(Source(), "s" * 16) is None
 
 
 def test_transient_liveness_error_does_not_fall_back(monkeypatch, tmp_path):
@@ -62,7 +64,7 @@ def test_transient_liveness_error_does_not_fall_back(monkeypatch, tmp_path):
         raise OSError("connection reset")
 
     monkeypatch.setattr(m, "_store_exists", boom)
-    monkeypatch.setattr(m, "_latest_for_stem", lambda s, st: pytest.fail("must not fall back"))
+    monkeypatch.setattr(m, "current_record", lambda r, s: pytest.fail("must not fall back"))
     coh = _coh("u1", "s3://b/x.zarr")
     with pytest.raises(RuntimeError, match="could not determine liveness of u1"):
         coh.download(tmp_path)
@@ -75,7 +77,7 @@ def test_complete_member_skips_liveness_on_resume(monkeypatch, tmp_path):
     coh = _coh("u1", str(z))
     coh.download(tmp_path / "out")
     monkeypatch.setattr(m, "_store_exists", lambda url: False)
-    monkeypatch.setattr(m, "_latest_for_stem", lambda s, st: pytest.fail("must not fall back"))
+    monkeypatch.setattr(m, "current_record", lambda r, s: pytest.fail("must not fall back"))
     res = coh.download(tmp_path / "out", strict=True)
     assert [e.status for e in res.entries] == ["complete"]
 
@@ -86,7 +88,8 @@ def test_real_missing_local_store_strict_raises_drift(tmp_path):
         coh.download(tmp_path / "out", strict=True)
 
 
-def test_real_missing_local_store_nonstrict_no_fallback_raises_drift(tmp_path):
+def test_real_missing_local_store_nonstrict_no_fallback_raises_drift(monkeypatch, tmp_path):
+    monkeypatch.setattr(m, "current_record", _retired)
     coh = SpatialDataCohort(pd.DataFrame({"uid": ["u1"], "zarr_url": [str(tmp_path / "missing.zarr")]}))
     with pytest.raises(m.CohortDriftError, match="u1"):
         coh.download(tmp_path / "out", strict=False)

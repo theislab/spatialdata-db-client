@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import webbrowser
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -61,6 +62,58 @@ def _clean(value: Any) -> Any:
     return None if value is pd.NA or pd.isna(value) else value
 
 
+@functools.lru_cache(maxsize=4)
+def _latest(cache_dir: str | Path | None) -> tuple[pd.DataFrame, str | None]:
+    # ponytail: one latest catalog per process and cache dir; a release published while the process runs isn't seen
+    from sddb.catalog import DEFAULT_CATALOG_URL, Catalog
+
+    latest = Catalog(DEFAULT_CATALOG_URL, cache_dir=cache_dir)
+    return latest.to_df(), latest.release
+
+
+def current_record(row: pd.Series, source: Source | None = None) -> pd.Series:
+    """The current catalog row of a record whose store is gone, with a warning naming both uids.
+
+    Looks in the newest release (the default rolling catalog, whatever ``SDDB_CATALOG_URL`` says): first for the
+    same uid stem (a new version of the same record), then for the same ``sddb_id`` when exactly one row has it.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the newest release still lists this uid (its store is unreachable, which is a server-side problem), or
+        lists no current version of the record (it was retired).
+    """
+    import warnings
+
+    uid = str(row.get("uid"))
+    sddb_id = _clean(row.get("sddb_id"))
+    release = getattr(source, "release", None) or "this catalog release"
+    df, latest_release = _latest(getattr(source, "cache_dir", None))
+    uids = df["uid"].astype(str)
+    if (uids == uid).any():
+        raise FileNotFoundError(
+            f"the store of {uid} is unreachable, but the newest catalog still lists it; this is a server-side "
+            "problem, please report it at https://github.com/theislab/spatialdata-db-feedback"
+        )
+    hit = df[uids.str[:16] == uid[:16]]
+    if hit.empty and sddb_id is not None and "sddb_id" in df.columns:
+        same = df[df["sddb_id"] == sddb_id]
+        hit = same if len(same) == 1 else hit
+    if len(hit) != 1:
+        raise FileNotFoundError(
+            f"{uid} was retired after {release} and has no store any more; the newest catalog lists no current "
+            "version of it."
+        )
+    new = hit.iloc[0]
+    warnings.warn(
+        f"{uid} from catalog {release} is no longer current; loading {new['uid']}, the current version of "
+        f"{sddb_id or uid[:16]} (catalog {latest_release or 'latest'}).",
+        UserWarning,
+        stacklevel=4,
+    )
+    return new
+
+
 class Dataset:
     """One catalog row: a published dataset. Column values are exposed as attributes."""
 
@@ -92,45 +145,14 @@ class Dataset:
         ``dest/<uid>.zarr`` and record them in ``dest/manifest.json`` as a ``"partial"`` entry; a later
         ``download(dest)`` fetches the whole store. If ``dest`` already holds the complete store, ``elements``
         opens it whole. ``max_fetch_gb``: see :meth:`SpatialDataCohort.download`.
+
+        A store that is gone because the record was re-versioned after this catalog release loads the current
+        version, with a warning; see :func:`current_record`.
         """
         from sddb.cohort import SpatialDataCohort
 
         cohort = SpatialDataCohort(self._row.to_frame().T, source=self._source)
-        try:
-            return cohort.to_list(elements=elements, dest=dest, workers=1, max_fetch_gb=max_fetch_gb)[0]
-        except (FileNotFoundError, RuntimeError) as err:
-            if "re-versioned or retired" not in str(err):
-                raise
-            current = self._current_version()
-        return current.to_sdata(elements=elements, dest=dest, max_fetch_gb=max_fetch_gb)
-
-    def _current_version(self) -> Dataset:
-        """This record in the latest catalog, for a store that is gone because the record changed after its release.
-
-        Warns when the latest catalog has another uid for the same sddb_id (re-versioned or re-published) and
-        returns that; raises FileNotFoundError when the sddb_id is gone (retired).
-        """
-        import warnings
-
-        from sddb.catalog import Catalog
-
-        release = getattr(self._source, "release", None) or "this catalog release"
-        latest = Catalog()
-        df = latest.to_df()
-        rows = df[df["sddb_id"] == self._row.get("sddb_id")] if "sddb_id" in df.columns else df.iloc[:0]
-        if rows.empty or rows.iloc[0]["uid"] == self._row.get("uid"):
-            raise FileNotFoundError(
-                f"{self._row.get('uid')} was retired after {release} and has no store any more; "
-                "the current catalog (Catalog()) no longer lists it."
-            )
-        row = rows.iloc[0]
-        warnings.warn(
-            f"{self._row.get('uid')} from catalog {release} is no longer current; loading {row['uid']}, the current "
-            f"version of {self._row.get('sddb_id')} (catalog {latest.release or 'latest'}).",
-            UserWarning,
-            stacklevel=3,
-        )
-        return Dataset(row, source=latest._source())
+        return cohort.to_list(elements=elements, dest=dest, workers=1, max_fetch_gb=max_fetch_gb)[0]
 
     def _local_store(self, elements: Sequence[str] | None = None, *, max_fetch_gb: float | None = None) -> Path:
         """The local path of the store, fetched into the cache like :meth:`to_sdata` if remote, not read.
@@ -141,7 +163,7 @@ class Dataset:
         from sddb.cohort import SpatialDataCohort
 
         cohort = SpatialDataCohort(self._row.to_frame().T, source=self._source)
-        return cohort._local_stores(None if elements is None else list(elements), None, 1, max_fetch_gb)[0]
+        return cohort._local_stores_current(None if elements is None else list(elements), None, 1, max_fetch_gb)[0]
 
     def elements(self) -> dict[str, dict[str, Any]]:
         """Return element shapes/dtypes without loading data."""

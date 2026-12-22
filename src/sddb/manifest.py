@@ -11,7 +11,7 @@ import time
 import warnings
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -23,7 +23,7 @@ from sddb import _fetch
 from sddb._cache import _local_path
 from sddb._fetch import write_atomic
 from sddb._progress import _progress, _sizes
-from sddb.dataset import Source
+from sddb.dataset import Source, current_record
 from sddb.remote import storage_options
 
 if TYPE_CHECKING:
@@ -180,8 +180,13 @@ class Manifest:
     @classmethod
     def read(cls, path: str | Path) -> Manifest:
         """Read a manifest written by :meth:`write`."""
+        from sddb.remote import current_url
+
         raw = json.loads(Path(path).read_text())
-        entries = [ManifestEntry(**e) for e in raw["entries"]]
+        names = {f.name for f in fields(ManifestEntry)}  # fields a newer client added are dropped
+        entries = [ManifestEntry(**{k: v for k, v in e.items() if k in names}) for e in raw["entries"]]
+        for e in entries:
+            e.zarr_url = current_url(e.zarr_url)  # manifests written before a bucket move name the old bucket
         return cls(raw["generated_at"], raw.get("catalog_version"), entries, raw.get("catalog_release"))
 
     def refetch(self, dest: str | Path, *, workers: int = 4, max_fetch_gb: float | None = None) -> Manifest:
@@ -428,26 +433,6 @@ def _store_exists(zarr_url: str) -> bool:
         return False
 
 
-def _latest_for_stem(source: Source, stem: str) -> tuple[str, str] | None:
-    """Resolve the current ``(uid, zarr_url)`` for a uid stem from the cohort's source catalog.
-
-    Returns None if the catalog is unreachable or the stem is absent.
-    """
-    from sddb.catalog import Catalog
-
-    if not source.url:
-        return None
-    try:
-        df = Catalog(source.url).to_df()
-    except Exception:
-        return None
-    hit = df[df["uid"].astype("string").str[:16] == stem]
-    if hit.empty:
-        return None
-    row = hit.iloc[0]
-    return str(row["uid"]), str(row["zarr_url"])
-
-
 def _known_sizes(df: pd.DataFrame) -> dict[str, int]:
     """``{uid: bytes}`` of the rows whose catalog size is known."""
     return {u: n for u, n in zip(df["uid"].astype(str), _sizes(df), strict=True) if n > 0}
@@ -540,16 +525,12 @@ def download(
         if strict:
             missing[uid] = f"pinned store missing: {url}"
             continue
-        latest = _latest_for_stem(results._source, uid[:16])
-        if latest is None:
-            missing[uid] = f"pinned store missing and no fallback resolvable: {url}"
+        try:
+            new = current_record(d._row, results._source)  # warns, naming both uids
+        except FileNotFoundError as err:
+            missing[uid] = f"pinned store missing: {url}; {err}"
             continue
-        warnings.warn(
-            f"member {uid}: pinned store missing; FALLING BACK to latest {latest[0]} "
-            f"({latest[1]}) - bytes DIFFER from the pinned version",
-            stacklevel=3,  # user -> SpatialDataCohort.download -> here
-        )
-        pairs.append((uid, latest[1]))
+        pairs.append((str(new["uid"]), str(new["zarr_url"])))
     if missing:
         raise CohortDriftError(missing)
     known = _known_sizes(results._df)
@@ -557,7 +538,7 @@ def download(
         (
             (uid, known.get(uid), _lister(url) if known.get(uid) is None else None)
             for uid, url in pairs
-            if present.get(uid) != url and _local_path(url) is None and _fetch.record(root / f"{uid}.zarr") is None
+            if present.get(uid) != url and _local_path(url) is None and not _fetch.complete(root / f"{uid}.zarr", url)
         ),
         max_fetch_gb,
     )

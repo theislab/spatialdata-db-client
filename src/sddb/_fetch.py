@@ -70,6 +70,17 @@ def _env_number(name: str, default: float) -> float:
     return value
 
 
+class StoreGoneError(FileNotFoundError):
+    """No store at a catalog's ``zarr_url``: the record was re-versioned or retired after that catalog release."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__(
+            f"no store at {url}: the record was re-versioned or retired after this catalog release. "
+            "Load the current catalog with Catalog() and look the record up by its sddb_id."
+        )
+        self.url = url
+
+
 def check_size(todo: Iterable[tuple[str, int | None, Callable[[], int] | None]], max_fetch_gb: float | None) -> None:
     """Raise :class:`LargeFetchError` if ``todo`` is larger than ``max_fetch_gb`` (None: the environment's, or 50 GB).
 
@@ -183,10 +194,7 @@ def copy_store(zarr_url: str, dest: Path, options: dict[str, Any]) -> None:
     """Fill ``dest`` with the store at ``zarr_url``; files already there from the same listing are kept."""
     fs, root = fsspec.core.url_to_fs(zarr_url, **options)
     if not fs.exists(root):
-        raise FileNotFoundError(
-            f"no store at {zarr_url}: the record was re-versioned or retired after this catalog release. "
-            "Load the current catalog with Catalog() and look the record up by its sddb_id."
-        )
+        raise StoreGoneError(zarr_url)
     files = listing(fs, root)
     begin(dest, zarr_url, files)
     get_files(fs, root.rstrip("/"), files, dest)
@@ -481,8 +489,13 @@ def _record_path(final: Path) -> Path:
 
 def record(final: Path) -> dict[str, Any] | None:
     """``{"url", "files"}`` of the finished copy at ``final``, or None if nothing is recorded or the store is gone."""
+    from sddb.remote import current_url
+
     doc = read_json(_record_path(final))
-    return doc if isinstance(doc, dict) and isinstance(doc.get("files"), dict) and final.is_dir() else None
+    if not (isinstance(doc, dict) and isinstance(doc.get("files"), dict) and final.is_dir()):
+        return None
+    doc["url"] = current_url(doc.get("url"))  # a copy made before a bucket move is the same store
+    return doc
 
 
 def _record(final: Path, url: str, have: dict[str, int], etags: Listing) -> None:
