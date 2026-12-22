@@ -307,3 +307,45 @@ def write_fixture_feature_index(path: str | Path) -> Path:
     p = Path(path)
     make_fixture_feature_index().to_parquet(p)
     return p
+
+
+def write_fixture_feature_index_v4(
+    directory: str | Path, df: pd.DataFrame | None = None, *, shards: int = 2, row_group_size: int = 2
+) -> Path:
+    """The fixture feature index in the schema-4 layout: dict + ``shards`` feature_id-range shards + manifest.
+
+    ``df`` (default :func:`make_fixture_feature_index`) in the schema-3 columns; the same rows, so a schema-3 and a schema-4 release must answer alike.
+    Returns the manifest path.
+    """
+    import hashlib
+    import json
+
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    d = Path(directory)
+    fi = make_fixture_feature_index() if df is None else df.copy()
+    feat_cols = [c for c in fi.columns if c not in ("uid", "total_counts", "fraction_obs_detected")]
+    key = fi[feat_cols].apply(lambda r: "\x1f".join(map(str, r)), axis=1)  # str() per cell: nulls, lists
+    order = fi.assign(_k=key).sort_values(["feature_type", "raw_label", "_k"])["_k"].drop_duplicates().tolist()
+    fi["feature_id"] = key.map({k: i for i, k in enumerate(order)}).astype("int32")
+    feats = fi.drop_duplicates("feature_id").sort_values("feature_id")[["feature_id", *feat_cols]]
+    sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
+    feats.to_parquet(d / "feature_dict.parquet", index=False)
+    idx = fi[["uid", "feature_id", "total_counts", "fraction_obs_detected"]].sort_values(["feature_id", "uid"])
+    entries = []
+    for n, ids in enumerate(np.array_split(np.arange(len(feats)), shards)):
+        part = idx[idx["feature_id"].isin(ids)]
+        name = f"feature_index_v4-{n:03d}.parquet"
+        pq.write_table(pa.Table.from_pandas(part, preserve_index=False), d / name, row_group_size=row_group_size)
+        types = fi[fi["feature_id"].isin(ids)].drop_duplicates("feature_id")["feature_type"].value_counts()
+        entries.append(
+            {"file": name, "feature_id_min": int(ids.min()), "feature_id_max": int(ids.max()), "rows": len(part),
+             "bytes": (d / name).stat().st_size, "sha256": sha(d / name), "feature_types": types.to_dict()}
+        )
+    dict_p = d / "feature_dict.parquet"
+    man = {"catalog_schema_version": 4, "dict": {"file": dict_p.name, "rows": len(feats), "sha256": sha(dict_p)},
+           "shards": entries}
+    (d / "feature_index_v4_manifest.json").write_text(json.dumps(man))
+    return d / "feature_index_v4_manifest.json"
