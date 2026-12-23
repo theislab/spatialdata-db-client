@@ -51,7 +51,7 @@ _DIRECT = {"spatialdata-db-eu-central-1": "https://spatialdata-db-eu-central-1.s
 _MOVED = {"s3://scverse-spatial-eu-central-1/": "s3://spatialdata-db-eu-central-1/"}
 
 
-def current_url(url):
+def current_url(url: Any) -> Any:
     """``url`` with a moved bucket replaced by its new home; other values (incl. non-strings) pass through."""
     if isinstance(url, str):
         for old, new in _MOVED.items():
@@ -123,6 +123,7 @@ def open_sdata(
     """
     from spatialdata import read_zarr
 
+    zarr_url = current_url(zarr_url)
     if elements is not None:
         if lazy:
             raise NotImplementedError("elements= requires lazy=False (a partial store is always copied)")
@@ -168,7 +169,7 @@ def _open_group(zarr_url: str) -> zarr.Group:
 def _open_fs(zarr_url: str) -> tuple[Any, str]:
     fs, root = fsspec.core.url_to_fs(zarr_url, **storage_options(zarr_url))
     if not fs.exists(root):
-        raise FileNotFoundError(zarr_url)
+        raise _fetch.StoreGoneError(zarr_url)
     return fs, root.rstrip("/")
 
 
@@ -257,8 +258,20 @@ def _zm_key_kept(key: str, kept: set[str]) -> bool:
 
 
 def _elements_path(zarr_url: str, paths: list[str], dest_root: Path) -> Path:
-    key = zarr_url.rstrip("/") + "\n" + "\n".join(paths)
-    return dest_root / f"{_store_stem(zarr_url)}__{hashlib.sha1(key.encode()).hexdigest()[:12]}.zarr"  # cache key
+    """The cache folder of ``paths`` of ``zarr_url``, keyed on the store's current url.
+
+    A copy made before a bucket move, keyed on the old url, is used when it is there.
+    """
+
+    def keyed(url: str) -> Path:
+        key = url.rstrip("/") + "\n" + "\n".join(paths)
+        return dest_root / f"{_store_stem(url)}__{hashlib.sha1(key.encode()).hexdigest()[:12]}.zarr"  # cache key
+
+    url = current_url(zarr_url)
+    for old, new in _MOVED.items():
+        if url.startswith(new) and (before := keyed(old + url[len(new) :])).exists():
+            return before
+    return keyed(url)
 
 
 def _cached_elements(zarr_url: str, elements: list[str], dest_root: Path) -> bool:
@@ -410,6 +423,7 @@ def elements(zarr_url: str) -> dict[str, dict[str, Any]]:
     FileNotFoundError
         If the store cannot be opened; the message names ``zarr_url``.
     """
+    zarr_url = current_url(zarr_url)
     try:
         root = _open_group(zarr_url)
     except _access.BucketAccessError:

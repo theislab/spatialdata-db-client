@@ -81,6 +81,7 @@ The catalog changes between releases. Between the releases of 2026-11-17 and 202
 
 - `Catalog(version="2026-12-22")` reads that dated release and always gives the same rows. Without `version`, `Catalog()` reads the rolling `catalog-latest`.
 - A full uid pins one version of one dataset. Its 16-character stem resolves to the latest version in the catalog you opened, so it can point at different data in a newer release.
+- When the store of a uid is gone because the record was re-versioned after the release you opened, `to_sdata()`, `to_list()`, `to_anndata()`, `materialize()` and `download()` load the current version and warn with both uids. A retired record raises `FileNotFoundError`. `download(..., strict=True)` raises instead of loading another version.
 - A `canonical_key` such as `geo:GSM9778330` names the source record, usually a sample, and is unique in the catalog. The `study_id` names the study or series, here `geo:GSE333974`. The two are equal for 643 of the 22,185 datasets in the release of 2026-12-22. `Catalog.dataset()` accepts a `canonical_key`. A key usually survives when a dataset is replaced by a newer version, so it is a more durable handle than a stem, but check the uid that comes back. Datasets without a `canonical_key` (null in the column) cannot be looked up this way.
 
 ```python

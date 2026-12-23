@@ -389,7 +389,7 @@ class SpatialDataCohort(Sequence[Dataset]):
         from sddb.concat import concat_tables
 
         return concat_tables(
-            self._df,
+            self._current()._df,
             table=table,
             obs_columns=obs_columns,
             elements=elements,
@@ -428,7 +428,7 @@ class SpatialDataCohort(Sequence[Dataset]):
         from sddb.loader import materialize
 
         return materialize(
-            self,
+            self._current(),
             dest,
             adapters=adapters,
             role=role,
@@ -491,7 +491,50 @@ class SpatialDataCohort(Sequence[Dataset]):
         from spatialdata import read_zarr
 
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            return list(pool.map(read_zarr, self._local_stores(elements, dest, workers, max_fetch_gb)))
+            return list(pool.map(read_zarr, self._local_stores_current(elements, dest, workers, max_fetch_gb)))
+
+    def _local_stores_current(
+        self, elements: Sequence[str] | None, dest: str | Path | None, workers: int, max_fetch_gb: float | None = None
+    ) -> list[Path]:
+        """:meth:`_local_stores`, with each member whose store is gone replaced by its current version."""
+        from sddb._fetch import StoreGoneError
+
+        cohort = self
+        while True:
+            try:
+                return cohort._local_stores(elements, dest, workers, max_fetch_gb)
+            except StoreGoneError as err:
+                cohort = cohort._replace_gone(err)
+
+    def _replace_gone(self, err: FileNotFoundError) -> SpatialDataCohort:
+        """Return the cohort with the members at ``err.url`` replaced by their current catalog rows; else raise ``err``."""
+        from sddb.dataset import current_record
+
+        url = getattr(err, "url", None)
+        gone = self._df["zarr_url"].astype(str) == url
+        if url is None or not gone.any():
+            raise err
+        rows = [
+            current_record(row, self._source) if hit else row
+            for (_, row), hit in zip(self._df.iterrows(), gone, strict=True)
+        ]
+        df = pd.DataFrame(rows).reset_index(drop=True)
+        if (df["zarr_url"].astype(str) == url).any():
+            raise err  # the current version names the same store: nothing to fall back to
+        return SpatialDataCohort(df, matched=self.matched, source=self._source, filter=self._filter)
+
+    def _current(self, workers: int = 8) -> SpatialDataCohort:
+        """Return the cohort with every member whose remote store is confirmed gone replaced by its current version."""
+        from sddb._fetch import StoreGoneError
+        from sddb.manifest import _store_exists
+
+        urls = sorted({u for u in self._df["zarr_url"].astype(str) if _is_remote(u)})
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            gone = [u for u, ok in zip(urls, pool.map(_store_exists, urls), strict=True) if not ok]
+        cohort = self
+        for url in gone:
+            cohort = cohort._replace_gone(StoreGoneError(url))
+        return cohort
 
     def to_dict(
         self,
@@ -564,17 +607,14 @@ class SpatialDataCohort(Sequence[Dataset]):
                     pool.map(lambda p: _localize_to_cache(p[0], list(elements), p[1]), zip(urls, roots, strict=True))
                 )
         if dest is not None:
-            bad = [
-                e
-                for e in self.download(dest, workers=workers, max_fetch_gb=max_fetch_gb).entries
-                if e.status != "complete"
-            ]
+            entries = self.download(dest, workers=workers, max_fetch_gb=max_fetch_gb).entries
+            bad = [e for e in entries if e.status != "complete"]
             if bad:
                 why = next((e.error for e in bad if e.error), "")
                 raise RuntimeError(
                     f"download failed for {[e.uid for e in bad]}; see {Path(dest) / 'manifest.json'}. {why}".rstrip()
                 )
-            return [Path(dest) / f"{uid}.zarr" for uid in self._df["uid"]]
+            return [Path(e.dest) for e in entries]  # a re-versioned member is stored under its current uid
         root = cache_dir() / "stores"
         todo = {
             uid: size
