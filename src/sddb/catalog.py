@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 _ROLLING_SUFFIX = "/catalog-latest/catalog.parquet"
 _RELEASE_BASE = "https://github.com/theislab/spatialdata-db-client/releases/download"
 DEFAULT_CATALOG_URL = _RELEASE_BASE + _ROLLING_SUFFIX
+_UPGRADE_HINT = "pip install -U spatialdata-db"
 SITE_URL = "https://www.spatialdata-db.com"  # the DB website; dataset pages are SITE_URL/datasets/<slug>/
 _FUZZY_CUTOFF = 88
 _RANGE_OPS = {"gte": operator.ge, "gt": operator.gt, "lte": operator.le, "lt": operator.lt}
@@ -245,7 +246,7 @@ class Catalog:
         if ver is not None and ver > schema.SUPPORTED_CATALOG_SCHEMA:
             raise ValueError(
                 f"catalog at {url} declares schema version {ver}, but this sddb client supports up to "
-                f'{schema.SUPPORTED_CATALOG_SCHEMA}. Upgrade with `pip install -U "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client"`.'
+                f"{schema.SUPPORTED_CATALOG_SCHEMA}. Upgrade with `{_UPGRADE_HINT}`."
             )
         self._sha256 = _file_sha256(self._path)  # recorded in every cohort's Source, checked by verify()
         # The dated release behind this file: catalog-latest is an alias of the newest one, whose date is the
@@ -310,7 +311,7 @@ class Catalog:
             if major > schema.SUPPORTED_CATALOG_SCHEMA:
                 raise ValueError(
                     f"technology.json at {url} has schema version {vocab['schema_version']}, but this sddb client "
-                    f'supports up to {schema.SUPPORTED_CATALOG_SCHEMA}. Upgrade with `pip install -U "spatialdata-db @ git+https://github.com/theislab/spatialdata-db-client"`.'
+                    f"supports up to {schema.SUPPORTED_CATALOG_SCHEMA}. Upgrade with `{_UPGRADE_HINT}`."
                 )
             self._technologies = vocab
         return self._technologies
@@ -397,7 +398,7 @@ class Catalog:
         Parameters
         ----------
         validation
-            Keep rows with this ``validation_status`` (default ``"pass"``); ``None`` disables.
+            Keep rows with this ``validation_status`` (default ``"pass"``); ``None`` or ``"all"`` disables.
             In the current catalog every dataset passes validation, so this filter changes nothing yet.
             Filter on ``tier`` (``silver``, ``bronze``) for quality.
         license_set
@@ -419,7 +420,7 @@ class Catalog:
             was itself matched, so failed rows do not survive a ``search``.
         expressing
             Gene symbol or Ensembl id, or a list of them; keep datasets where they are expressed (see
-            ``genes.where_expressed``). The first use downloads the gene index (about 1.3 GB, cached).
+            ``genes.where_expressed``). The first use downloads the gene index (about 2 GB, cached).
         mode
             With several ``expressing`` genes: ``"all"`` (default, AND) or ``"any"`` (union).
         min_fraction
@@ -434,9 +435,7 @@ class Catalog:
             hint. A known value that matches nothing after the other filters gives an empty cohort.
             ``hne_image`` and ``if_image`` take True or False. Null means unknown and matches neither.
             ``source`` is derived on load as the lowercased ``study_id`` prefix before ``":"``; rows
-            without a ``study_id`` have a null source. In the 2026-10-28 catalog (6087 rows) it is
-            ``geo`` 4113, ``hest`` 1070, ``10x`` 175, ``abc`` 115, ``bia`` 4, ``metaspace`` 3,
-            ``bruker`` 3, ``doi`` 2, ``figshare`` 2, and null 600.
+            without a ``study_id`` have a null source.
             ``<col>__gte`` / ``__gt`` / ``__lte`` / ``__lt`` apply a numeric range on a column in
             ``RANGE_COLUMNS`` (e.g. ``n_obs__gte=50_000``); missing values never match.
 
@@ -463,6 +462,8 @@ class Catalog:
         if absent_range:
             raise ValueError(f"range column(s) {absent_range} not present in this catalog")
         mask = pd.Series(True, index=df.index)
+        if validation == "all":
+            validation = None
         if validation is not None:
             mask &= df["validation_status"] == validation
         if license_set and "license_unknown" in df.columns:
@@ -495,7 +496,7 @@ class Catalog:
             hits = self.search(search)
             matched = hits.matched or None
             keep &= df["uid"].isin(hits.to_df()["uid"])
-        if expressing is not None and keep.any():  # skip the 1.3 GB gene index when nothing is left to filter
+        if expressing is not None and keep.any():  # skip the 2 GB gene index when nothing is left to filter
             member = self.genes.where_expressed(expressing, mode=mode, min_fraction=min_fraction, validation=None)
             keep &= df["uid"].isin(set(member.to_df()["uid"]))
         params: dict[str, Any] = {

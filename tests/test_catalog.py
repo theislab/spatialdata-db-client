@@ -491,3 +491,13 @@ def test_summary_counts_study_ids_without_nulls(cat):
     assert s["n_objects"] == 5
     assert s["n_studies"] == 2  # Smith2023 and Lee2022; the two rows without a study_id are not a study
     assert s["n_without_study_id"] == 2
+
+
+def test_validation_all_disables_the_filter(cat):
+    assert len(cat.query(validation="all")) == len(cat.query(validation=None)) > 0
+
+
+def test_newer_schema_asks_for_a_plain_upgrade():
+    from sddb import catalog
+
+    assert catalog._UPGRADE_HINT == "pip install -U spatialdata-db"
