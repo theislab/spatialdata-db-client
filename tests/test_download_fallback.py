@@ -93,3 +93,9 @@ def test_real_missing_local_store_nonstrict_no_fallback_raises_drift(monkeypatch
     coh = SpatialDataCohort(pd.DataFrame({"uid": ["u1"], "zarr_url": [str(tmp_path / "missing.zarr")]}))
     with pytest.raises(m.CohortDriftError, match="u1"):
         coh.download(tmp_path / "out", strict=False)
+
+
+def test_drift_error_message_names_the_reason():
+    e = m.CohortDriftError({"u1": "pinned store missing: s3://b/u1.zarr; u1 was retired after 2026-12-10"})
+    assert "u1: pinned store missing" in str(e)
+    assert "retired after 2026-12-10" in str(e)

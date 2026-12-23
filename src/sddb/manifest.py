@@ -50,7 +50,9 @@ class CohortDriftError(RuntimeError):
 
     def __init__(self, drifted: dict[str, str]) -> None:
         self.drifted = drifted
-        super().__init__(f"{len(drifted)} member(s) no longer resolve: {sorted(drifted)}")
+        shown = "".join(f"\n  {u}: {drifted[u]}" for u in sorted(drifted)[:20])
+        more = f"\n  ... +{len(drifted) - 20} more (see .drifted)" if len(drifted) > 20 else ""
+        super().__init__(f"{len(drifted)} member(s) no longer resolve:{shown}{more}")
 
 
 class CatalogChangedError(RuntimeError):
