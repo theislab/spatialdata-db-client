@@ -36,14 +36,16 @@ urls.Issues = "https://github.com/theislab/spatialdata-db-client/issues"
 urls.Source = "https://github.com/theislab/spatialdata-db-client"
 
 [project.optional-dependencies]
-viz = [ "spatialdata-plot", "anndata<0.13" ]  # the tutorials' plots; the viewer is MERFISHEYES (Dataset.viewer_url)
+viz = [ "spatialdata-plot" ]  # the tutorials' plots; the viewer is MERFISHEYES (Dataset.viewer_url)
 mcp = [ "mcp" ]
 loader = [
   "pydantic>=2",
   "squidpy>=1.8.2",
   "dask-image",
   "scikit-image",
-  # spatialbatch is not on PyPI; CI installs it from git first (test.yaml, job loader). Pin it here once it is released.
+  # PyPI has only spatialbatch 0.0.1rc1, which writes encoding 0.1.0; the contract needs 0.2.0 (sddb.loader checks it
+  # and names the git install). CI installs the fork commit first (test.yaml, job loader). Add a lower bound once a
+  # release writes 0.2.0.
   "spatialbatch",
   "snakemake>=9",
   "snakemake-executor-plugin-slurm",

@@ -51,17 +51,36 @@ _GENE_EXPRESSION = "Gene Expression"
 _GENE_KEY_VERSION = "0.3.0"
 #: The columns of the collection's var besides ``present``, carried from the first member that has the feature.
 _VAR_COLUMNS = ("feature_types", "gene_ids", "original_var_name")
-_LOADER_EXTRA = "pip install 'spatialdata-db[loader]'"
+# The spatialbatch commit CI tests (test.yaml, job loader). No PyPI release writes encoding 0.2.0 yet: 0.0.1rc1 writes 0.1.0.
+_SPATIALBATCH_GIT = "spatialbatch @ git+https://github.com/timtreis/spatialbatch@c29b9efbf5791a2f335ccff8d093035992e5297b"
+_LOADER_EXTRA = f"pip install 'spatialdata-db[loader]' '{_SPATIALBATCH_GIT}'"
 
 
 def _spatialbatch() -> Any:
-    """:mod:`spatialbatch`, imported only when a collection is written: it is not a dependency of ``import sddb``."""
+    """:mod:`spatialbatch`, imported only when a collection is written: it is not a dependency of ``import sddb``.
+
+    Raises
+    ------
+    ImportError
+        If spatialbatch is missing, or too old to write encoding version 0.2.0 (centres in ``obsm``), which the
+        loader contract needs (:mod:`sddb.contract`).
+    """
+    import importlib
+
     try:
         import spatialbatch  # type: ignore[import-untyped]
+
+        io = importlib.import_module("spatialbatch.io")
     except ImportError as e:
         raise ImportError(
             f"writing a loader collection needs spatialbatch, from the `loader` extra: {_LOADER_EXTRA}"
         ) from e
+    written = str(getattr(io, "CENTRES_VERSION", "0.1.0"))
+    if tuple(int(p) for p in re.findall(r"\d+", written)[:3]) < (0, 2, 0):
+        raise ImportError(
+            f"spatialbatch {getattr(spatialbatch, '__version__', '?')} writes encoding version {written}; the loader "
+            f"contract needs 0.2.0 or later (centres in obsm), which no PyPI release writes yet. Install: {_LOADER_EXTRA}"
+        )
     return spatialbatch
 
 
