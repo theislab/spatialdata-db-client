@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import shutil
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -91,25 +92,81 @@ def _http_fetch(url: str, dest: Path, etag_file: Path, *, refresh: bool) -> None
             headers["If-None-Match"] = stored["etag"]
         elif stored.get("last_modified"):
             headers["If-Modified-Since"] = stored["last_modified"]
-    req = urllib.request.Request(url, headers=headers)
+    for attempt in range(_RETRIES + 1):
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                _write_checked(resp, url, dest, etag_file)
+            return
+        except urllib.error.HTTPError as err:
+            if err.code == 304:
+                return
+            if err.code not in _RETRY_CODES or attempt == _RETRIES:
+                raise
+            delay = _retry_after(err.headers.get("Retry-After") if err.headers else None, attempt)
+        except (TimeoutError, ConnectionError, TruncatedDownloadError, urllib.error.URLError) as err:
+            if isinstance(err, urllib.error.URLError) and not isinstance(err.reason, (TimeoutError, ConnectionError)):
+                raise
+            if attempt == _RETRIES:
+                raise
+            delay = _retry_after(None, attempt)
+        time.sleep(delay)
+
+
+_RETRIES = 3
+_RETRY_CODES = {429, 500, 502, 503, 504}
+
+
+class TruncatedDownloadError(OSError):
+    """A download ended before all announced bytes arrived, or its parquet footer is missing."""
+
+
+def _retry_after(value: str | None, attempt: int) -> float:
+    """Seconds to wait: the server's ``Retry-After`` (seconds) if given, else 2, 4, 8 s backoff; capped at 60 s."""
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            tmp = dest.with_suffix(dest.suffix + ".part")
-            with tmp.open("wb") as fh:
-                shutil.copyfileobj(resp, fh)
-            tmp.replace(dest)
-            validator = {}
-            if resp.headers.get("ETag"):
-                validator["etag"] = resp.headers["ETag"]
-            elif resp.headers.get("Last-Modified"):
-                validator["last_modified"] = resp.headers["Last-Modified"]
-            if validator:
-                etag_file.write_text(json.dumps(validator))
-            else:
-                etag_file.unlink(missing_ok=True)
-    except urllib.error.HTTPError as err:
-        if err.code != 304:
-            raise
+        return min(60.0, max(0.0, float(value))) if value else float(2 ** (attempt + 1))
+    except ValueError:
+        return float(2 ** (attempt + 1))
+
+
+def _write_checked(resp, url: str, dest: Path, etag_file: Path) -> None:
+    """Stream ``resp`` to a unique temp file next to ``dest``, check it, then install it and its validator.
+
+    The temp name is unique per call, so parallel processes never write the same file. The validator sidecar is
+    written only after the size (and, for parquet, the ``PAR1`` footer) check passed, so a short file is never pinned.
+    """
+    fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=dest.name + ".", suffix=".part")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            shutil.copyfileobj(resp, fh)
+        size = tmp.stat().st_size
+        expected = resp.headers.get("Content-Length")
+        if expected is not None and expected.isdigit() and int(expected) != size:
+            raise TruncatedDownloadError(f"download of {url} stopped at {size} of {expected} bytes")
+        if dest.suffix == ".parquet":
+            with tmp.open("rb") as fh:
+                fh.seek(max(0, size - 4))
+                if fh.read(4) != b"PAR1":
+                    raise TruncatedDownloadError(f"download of {url} is not a complete parquet file (no PAR1 footer)")
+        validator = {}
+        if resp.headers.get("ETag"):
+            validator["etag"] = resp.headers["ETag"]
+        elif resp.headers.get("Last-Modified"):
+            validator["last_modified"] = resp.headers["Last-Modified"]
+        etag_file.unlink(missing_ok=True)  # never leave an old validator next to a new file
+        os.replace(tmp, dest)
+        if validator:
+            _write_atomic(etag_file, json.dumps(validator))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".part")
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    os.replace(name, path)
 
 
 def fetch_catalog(
