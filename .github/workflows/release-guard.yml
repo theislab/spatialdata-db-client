@@ -20,4 +20,8 @@ jobs:
         run: |
           tag=$(gh release list --json tagName,createdAt --limit 100 \
             --jq '[.[] | select(.tagName | startswith("catalog-2"))] | sort_by(.createdAt) | reverse | .[0].tagName')
+          if [ -z "$tag" ] || [ "$tag" = "null" ]; then
+            echo "::error::no catalog-2* release found; Latest left unchanged"
+            exit 1
+          fi
           gh release edit "$tag" --latest

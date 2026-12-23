@@ -7,10 +7,12 @@
 name: Rebuild website on catalog release
 on:
   release:
-    types: [published, released]
+    types: [published]  # "released" too would fire a second rebuild for the same release
   workflow_dispatch:
 jobs:
   trigger:
+    # only catalog releases change the website data; code releases (v*) and primers releases don't
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'catalog-')
     runs-on: ubuntu-latest
     steps:
       - name: Ping Cloudflare deploy hook

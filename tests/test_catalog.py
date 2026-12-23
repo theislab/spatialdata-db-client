@@ -92,21 +92,12 @@ def test_corrupt_catalog(tmp_path):
         Catalog(bad.as_uri(), cache_dir=tmp_path / "c")
 
 
-def test_fetch_cache(tmp_path):
+def test_fetch_local_in_place(tmp_path):
     src = write_fixture_catalog(tmp_path / "cat.parquet")
     cache = tmp_path / "cache"
-    p1 = fetch_catalog(src.as_uri(), cache_dir=cache)
-    assert cache in p1.parents
-    p1.write_bytes(b"sentinel")
-    p1.touch()
-    # no-refresh keeps the cached (sentinel) file; mtimes differ from source so allow either, pin via refresh below
-    import os
-
-    os.utime(p1, ns=(src.stat().st_mtime_ns, src.stat().st_mtime_ns))
-    assert fetch_catalog(src.as_uri(), cache_dir=cache) == p1
-    assert p1.read_bytes() == b"sentinel"
-    fetch_catalog(src.as_uri(), cache_dir=cache, refresh=True)
-    assert p1.read_bytes() == src.read_bytes()
+    assert fetch_catalog(src.as_uri(), cache_dir=cache) == src  # file:// and plain paths are read in place
+    assert fetch_catalog(str(src), cache_dir=cache) == src
+    assert not (cache / "catalog").exists() or not any((cache / "catalog").iterdir())  # nothing copied
 
 
 def test_http_last_modified_conditional(tmp_path):

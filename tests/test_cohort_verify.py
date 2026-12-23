@@ -187,3 +187,30 @@ def test_rolling_catalog_records_its_release_and_verify_checks_that_release(tmp_
     stale = SpatialDataCohort(coh.members, source=Source(rolling, sha256="sha256:old", release="2026-11-01"))
     with pytest.raises(CatalogChangedError):
         stale.verify()  # a changed file for a recorded release raises, where catalog-latest alone only warns
+
+
+def test_verify_network_error_is_not_drift(monkeypatch):
+    class _Down:
+        def exists(self, root):
+            raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(cohort_mod, "_open_fs", lambda url: (_Down(), url))
+    coh = SpatialDataCohort(pd.DataFrame({"uid": ["a"], "zarr_url": ["s3://root1"]}))
+    with pytest.raises(RuntimeError, match="could not check") as ei:
+        coh.verify()
+    assert not isinstance(ei.value, CohortDriftError)
+
+
+def test_store_cache_follows_catalog_cache_dir(tmp_path, monkeypatch):
+    from sddb.dataset import Source
+
+    monkeypatch.delenv("SDDB_CACHE_DIR", raising=False)
+    seen = []
+    monkeypatch.setattr(cohort_mod, "_cached_store", lambda uid, url, root: seen.append(root) or (root / f"{uid}.zarr"))
+    monkeypatch.setattr("sddb._fetch.check_size", lambda *a, **k: None)
+    coh = SpatialDataCohort(
+        pd.DataFrame({"uid": ["a"], "zarr_url": ["s3://b/a.zarr"], "size_bytes": [1]}),
+        source=Source(cache_dir=tmp_path),
+    )
+    coh._local_stores(None, None, 1, None)
+    assert seen == [tmp_path / "stores"]

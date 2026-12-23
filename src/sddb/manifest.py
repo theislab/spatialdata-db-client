@@ -413,9 +413,13 @@ def _localize_all(
 
 
 def plan_sizes(results: SpatialDataCohort) -> list[tuple[str, int]]:
-    """Per-store ``(uid, total bytes)`` from a LIST/``du`` on each store — no data is copied."""
+    """Per-store ``(uid, total bytes)``: the catalog's ``size_bytes``, else a LIST/``du`` of that store. No data is copied."""
+    known = _known_sizes(results._df) if "size_bytes" in results._df else {}
     out: list[tuple[str, int]] = []
     for ds in results:
+        if str(ds.uid) in known:
+            out.append((ds.uid, known[str(ds.uid)]))
+            continue
         fs, root = fsspec.core.url_to_fs(ds.zarr_url, **storage_options(ds.zarr_url))
         out.append((ds.uid, int(fs.du(root))))
     return out

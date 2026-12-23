@@ -7,7 +7,7 @@ pip install "spatialdata-db[mcp]"
 sddb-mcp
 ```
 
-The `query` tool caps its output at `MAX_ROWS = 200` records; `genes` is not capped. `download` writes only to a directory that the server sets, which is `$SDDB_MCP_DOWNLOAD_DIR` or, when that is unset, a subdirectory of the cache.
+The `query`, `genes` and `features` tools cap their output at `MAX_ROWS = 200` records, with a trailing note when rows were cut. The `download` plan reads store sizes from the catalog and lists only stores whose size the catalog doesn't give. `download` writes only to a directory that the server sets, which is `$SDDB_MCP_DOWNLOAD_DIR` or, when that is unset, a subdirectory of the cache.
 
 | Tool | Description | Parameters |
 |---|---|---|
