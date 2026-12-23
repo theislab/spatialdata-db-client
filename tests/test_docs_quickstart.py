@@ -11,6 +11,9 @@ _ROOT = Path(__file__).parent.parent
 ALPHA_TAG = "v0.3.1"
 # The tutorial notebooks keep the release they were run with (docs/tutorials/index.md says which).
 TUTORIAL_TAG = "v0.1.5"
+# The primer environments keep the release their lockfile (primers/uv.lock) and tests were made with (.github/RELEASING.md).
+PRIMER_TAG = "v0.1.5"
+_PRIMER_ENVS = ("primers/pyproject.toml", "primers/env/pixi.toml", "docs/primers/atera/pixi.toml")
 
 
 def test_quickstart_api_exists():
@@ -54,3 +57,13 @@ def test_citation_cff_is_valid():
     assert cff["title"] == "spatialdata-db"
     assert cff["authors"][0]["name"] == "Theis Lab"
     assert cff["license"] == "BSD-3-Clause"
+
+
+def test_primer_envs_pin_one_tag():
+    tags = {
+        (path, tag)
+        for path in _PRIMER_ENVS
+        for tag in re.findall(r'spatialdata-db-client(?:\.git)?(?:@|", tag = ")(v[\d.]+\d)', (_ROOT / path).read_text())
+    }
+    assert {p for p, _ in tags} == set(_PRIMER_ENVS), tags
+    assert {t for _, t in tags} == {PRIMER_TAG}, tags

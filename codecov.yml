@@ -1,0 +1,17 @@
+# Three uploads per commit: test (3.12), test (3.13) and loader. Report only when all three are in, so a docs-only PR
+# is not compared against a partial set; carry each flag forward when its job did not upload.
+codecov:
+  notify:
+    after_n_builds: 3
+comment:
+  after_n_builds: 3
+coverage:
+  status:
+    project:
+      default:
+        threshold: 1%
+flags:
+  core:
+    carryforward: true
+  loader:
+    carryforward: true

@@ -71,8 +71,9 @@ override-dependencies = [ "annbatch>=0.3.1" ]
 
 [tool.hatch.version]
 source = "vcs"
-# Only v<semver> tags set the version; catalog-YYYY-MM-DD release tags are ignored.
-raw-options = { tag_regex = "^v(?P<version>\\d+\\.\\d+\\.\\d+.*)$", git_describe_command = "git describe --dirty --tags --long --match 'v*'" }
+# Only v<semver> tags set the version; catalog-YYYY-MM-DD release tags are ignored. A tree without git metadata (a
+# GitHub ZIP) builds as 0.0.0; the release workflow checks that the built version equals the tag.
+raw-options = { tag_regex = "^v(?P<version>\\d+\\.\\d+\\.\\d+.*)$", git_describe_command = "git describe --dirty --tags --long --match 'v*'", fallback_version = "0.0.0" }
 
 [tool.hatch.build.targets.wheel]
 packages = [ "src/sddb" ]

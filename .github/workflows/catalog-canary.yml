@@ -1,4 +1,7 @@
-name: publish-catalog
+name: catalog-canary
+
+# Weekly check that the live catalog loads and is fresh. The network tests are deselected in the test workflow, so
+# this is the only scheduled check of the published release.
 
 on:
   workflow_dispatch:
@@ -11,11 +14,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # hatch-vcs reads the version from the tags
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'  # requires-python is >=3.12
 
       - name: Install client
         run: pip install .
