@@ -6,7 +6,7 @@ from tests._fixtures import make_tiny_sdata_zarr
 from sddb._cache import cache_dir
 from sddb.remote import current_url, elements, open_sdata, proxy_url, storage_options
 
-PUBLIC_URL = "s3://scverse-spatial-eu-central-1/.lamindb/0EQmsj25jtIQuFUT.zarr"
+PUBLIC_URL = "s3://spatialdata-db-eu-central-1/.lamindb/8cigH20SMcJMx5k00001.zarr"  # CosMx GSM8021245, 626 kB, catalog-2026-12-22
 
 
 def test_storage_options():
