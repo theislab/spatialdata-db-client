@@ -65,14 +65,14 @@ class _Nodes:
         return final
 
 
-def read_for_mpp(url: str, uid: str, *, spots: bool) -> Any:
+def read_for_mpp(url: str, uid: str, *, spots: bool, cache_root: Path | None = None) -> Any:
     """``attrs``, ``images`` (transformations only) and, with ``spots``, ``tables`` (four obs columns) and ``shapes``.
 
     The names are those of a SpatialData, so that :func:`resolve_mpp` gives the same value, source or error. The files
     are cached per uid and never looked at again: a uid names one version of a store, which doesn't change.
     """
     fs, root = _open_fs(url)
-    nodes = _Nodes(fs, root, cache_dir() / "elements" / uid / f"{_store_stem(url)}.meta")
+    nodes = _Nodes(fs, root, (cache_root or cache_dir()) / "elements" / uid / f"{_store_stem(url)}.meta")
     images = {name: _image(nodes.get(f"images/{name}")) for name in nodes.children("images")}
     out = SimpleNamespace(attrs=nodes.attrs, images=images, tables={}, shapes={})
     for name in nodes.children("tables") if spots else []:

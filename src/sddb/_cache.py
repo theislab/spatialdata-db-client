@@ -176,7 +176,7 @@ def fetch_catalog(
 
     HTTP(S): conditional GET using a stored ETag/Last-Modified; if the remote is unreachable and a
     cached copy exists, return the cache with a ``warnings.warn`` naming its age; if unreachable and no
-    cache exists, raise. A ``file://`` or local path is used directly (copied into cache). ``refresh=True``
+    cache exists, raise. A ``file://`` or local path is returned as it is, never copied into the cache. ``refresh=True``
     bypasses the conditional check and re-downloads.
 
     Parameters
@@ -192,24 +192,22 @@ def fetch_catalog(
 
     Returns
     -------
-    Path of the cached parquet.
+    Path of the cached parquet, or the local file itself.
     """
     scheme = urllib.parse.urlparse(url).scheme
     if "://" in url and scheme not in {"http", "https", "file"}:
         raise ValueError(
             f"unsupported catalog URL scheme {scheme!r} in {url!r}; use http(s)://, file:// or a local path"
         )
+    local = _local_path(url)
+    if local is not None:  # a local file is read in place: no copy in the cache, no stale copy after an edit
+        if not local.is_file():
+            raise FileNotFoundError(f"catalog not found: {url}")
+        return local
     dest = catalog_cache_path(url, cache_dir=cache_dir)
     etag_file = dest.with_suffix(dest.suffix + ".etag")
     try:
-        local = _local_path(url)
-        if local is not None:
-            if not local.is_file():
-                raise FileNotFoundError(f"catalog not found: {url}")
-            if refresh or not dest.exists() or dest.stat().st_mtime_ns != local.stat().st_mtime_ns:
-                shutil.copy2(local, dest)
-        else:
-            _http_fetch(url, dest, etag_file, refresh=refresh)
+        _http_fetch(url, dest, etag_file, refresh=refresh)
     except (OSError, urllib.error.URLError) as err:
         if not fallback:
             raise

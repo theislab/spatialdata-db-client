@@ -174,11 +174,14 @@ class SpatialDataCohort(Sequence[Dataset]):
         pairs = [(str(r.uid), str(r.zarr_url)) for r in self._df.itertuples(index=False)]
 
         def resolves(uid: str, url: str) -> tuple[str, bool]:
+            # only a confirmed absence is drift; a timeout or refused request must not mark every member as drifted
             try:
                 fs, root = _open_fs(url)
                 return uid, bool(fs.exists(root))
-            except Exception:
+            except FileNotFoundError:
                 return uid, False
+            except Exception as err:
+                raise RuntimeError(f"could not check whether the store of {uid} exists ({url}): {err}") from err
 
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             results = list(pool.map(lambda p: resolves(*p), pairs))
@@ -592,7 +595,7 @@ class SpatialDataCohort(Sequence[Dataset]):
                     max_fetch_gb=max_fetch_gb,
                 )
             # per-uid root: zarr_url carries no version, so a republish must not reuse an older partial copy
-            roots = [cache_dir() / "elements" / str(uid) for uid in self._df["uid"]]
+            roots = [cache_dir(self._source.cache_dir) / "elements" / str(uid) for uid in self._df["uid"]]
             uids = self._df["uid"].astype(str)
             _fetch.check_size(
                 (
@@ -615,7 +618,7 @@ class SpatialDataCohort(Sequence[Dataset]):
                     f"download failed for {[e.uid for e in bad]}; see {Path(dest) / 'manifest.json'}. {why}".rstrip()
                 )
             return [Path(e.dest) for e in entries]  # a re-versioned member is stored under its current uid
-        root = cache_dir() / "stores"
+        root = cache_dir(self._source.cache_dir) / "stores"
         todo = {
             uid: size
             for uid, url, size in zip(self._df["uid"].astype(str), urls, _sizes(self._df), strict=True)

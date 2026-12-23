@@ -454,12 +454,14 @@ def _mpps_before_fetch(
         size = _sizes(pd.DataFrame({"size_bytes": [getattr(m, "size_bytes", None)]}))[0] or None
         # how another kind of member fetches isn't known: it counts by its size, but nothing is listed for it
         counted = size is not None or isinstance(m, Dataset)
-        if counted and not _cached_elements(url, paths, cache_dir() / "elements" / uid):
+        # Catalog(cache_dir=...) holds the element copies too
+        root = cache_dir(getattr(getattr(m, "_source", None), "cache_dir", None))
+        if counted and not _cached_elements(url, paths, root / "elements" / uid):
             pending.append((uid, size, partial(_fetch.store_bytes, url, storage_options(url), paths)))
         meta, image = None, ""
         if uid not in given and (visium or _defaults.catalog_mpp(m) is not None):
             try:
-                meta = _meta.read_for_mpp(url, uid, spots=visium)
+                meta = _meta.read_for_mpp(url, uid, spots=visium, cache_root=root)
                 image = resolve([f"images/{name}" for name in meta.images], {"image": roles["image"]})["image"]
             except BucketAccessError:
                 raise

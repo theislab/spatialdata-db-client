@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 import sddb
 
@@ -200,3 +201,13 @@ def test_small_collection_skips_collections_with_unsized_members():
     df["collections"] = [["c1"], ["c1"], ["c2"], ["c2"]]
     df.loc[3, "size_bytes"] = float("nan")
     assert cs.catalog_stats(df)["small_collection"] == "c1"
+
+
+def test_load_stats_fails_on_read_the_docs(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("offline")
+
+    monkeypatch.setattr(sddb, "Catalog", boom)
+    monkeypatch.setenv("READTHEDOCS", "True")
+    with pytest.raises(RuntimeError, match="needs the live catalog"):
+        cs.load_stats()

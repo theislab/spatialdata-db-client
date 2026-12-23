@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-import platformdirs
 
+from sddb._cache import cache_dir
 from sddb._fetch import LargeFetchError
 from sddb.catalog import Catalog, facet_values, resolve_facet_values
 from sddb.citations import citation_entries
@@ -25,6 +25,13 @@ def _records(df: pd.DataFrame) -> list[dict[str, Any]]:
     """JSON rows, without the retired Vitessce link."""
     out: list[dict[str, Any]] = json.loads(df.drop(columns="vitessce_url", errors="ignore").to_json(orient="records"))
     return out
+
+
+def _capped(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """At most ``MAX_ROWS`` rows, with a trailing ``{"note": ...}`` when cut (a model context is finite)."""
+    if len(rows) <= MAX_ROWS:
+        return rows
+    return [*rows[:MAX_ROWS], {"note": f"truncated: showing {MAX_ROWS} of {len(rows)} rows; narrow the query"}]
 
 
 def _query(
@@ -116,7 +123,7 @@ def genes_tool(
     cohort = Catalog(catalog_url).query(
         expressing=symbols, mode=mode, validation=None if include_bronze else "pass", **facets
     )
-    return _records(cohort.to_df())
+    return _capped(_records(cohort.to_df()))
 
 
 def features_tool(
@@ -170,7 +177,7 @@ def features_tool(
     rows = _records(df)
     for row in rows:
         row["features"] = per_uid.get(row["uid"], [])
-    return rows
+    return _capped(rows)
 
 
 def facets_tool(field: str | None = None, catalog_url: str | None = None) -> list[str]:
@@ -208,9 +215,9 @@ def cite_tool(
 
 
 def _download_dir() -> Path:
-    """Server-controlled download sandbox: $SDDB_MCP_DOWNLOAD_DIR or a platformdirs cache subdir."""
+    """Server-controlled download sandbox: $SDDB_MCP_DOWNLOAD_DIR, else mcp-downloads in the sddb cache (SDDB_CACHE_DIR)."""
     env = os.environ.get("SDDB_MCP_DOWNLOAD_DIR")
-    d = Path(env) if env else Path(platformdirs.user_cache_dir("sddb")) / "mcp-downloads"
+    d = Path(env) if env else cache_dir() / "mcp-downloads"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

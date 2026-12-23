@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pandas as pd
 from sphinx.util import logging as _logging
 
@@ -141,7 +143,11 @@ def fill_code_examples(app, docname, source) -> None:
 
 
 def load_stats() -> dict[str, str]:
-    """Stats from the live catalog; empty (never raising) when it is unreachable."""
+    """Stats from the live catalog; empty when it is unreachable, except on Read the Docs, where the build fails.
+
+    A published page with blank numbers and ``<uid>`` placeholders is worse than a failed build, which keeps the
+    previous version online. Local builds stay soft so the docs build offline.
+    """
     try:
         import sddb
 
@@ -151,6 +157,8 @@ def load_stats() -> dict[str, str]:
         stats["catalog_date"] = (cat.generated_at or "")[:10]
         return stats
     except Exception as exc:
+        if os.environ.get("READTHEDOCS") == "True":
+            raise RuntimeError(f"docs build on Read the Docs needs the live catalog: {exc}") from exc
         _failure.append(exc)
         return {}
 
