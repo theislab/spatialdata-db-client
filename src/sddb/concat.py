@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from anndata.io import read_elem
 
-from sddb.remote import _open_group, storage_options
+from sddb.remote import _open_group, current_url, storage_options
 
 if TYPE_CHECKING:
     import zarr
@@ -155,6 +155,7 @@ def _region_centroids(zarr_url: str, root: zarr.Group, region: str) -> pd.DataFr
     if f"shapes/{region}" not in root:
         kind = "a labels element" if f"labels/{region}" in root else "not in the store"
         return f"region {region!r} is {kind}"
+    zarr_url = current_url(zarr_url)
     fs, path = fsspec.core.url_to_fs(zarr_url, **storage_options(zarr_url))
     path = f"{path.rstrip('/')}/shapes/{region}/shapes.parquet"
     if not fs.exists(path):  # the pre-parquet (v0.1) shapes layout

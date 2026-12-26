@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
 # The public buckets' https origins, as the website builds them (src/lib/inventory-core.mjs httpsUrl).
 _S3_HTTPS = {
-    "scverse-spatial-eu-central-1": "https://scverse-spatial-eu-central-1.s3.eu-central-1.amazonaws.com",
     "spatialdata-db-eu-central-1": "https://spatialdata-db-eu-central-1.s3.eu-central-1.amazonaws.com",  # AWS Open Data bucket
 }
 _MERFISHEYES = "https://www.merfisheyes.com/spatialdata-viewer/from-s3?url="
@@ -125,7 +124,9 @@ class Dataset:
         if name.startswith("_"):
             raise AttributeError(name)
         if name in self._row.index:
-            return _clean(self._row[name])
+            value = _clean(self._row[name])
+            # a row from a pre-move catalog names the old bucket; never hand that out
+            return remote.current_url(value) if name in ("zarr_url", "vitessce_url") else value
         if name in _ATTRS:
             return None
         raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")

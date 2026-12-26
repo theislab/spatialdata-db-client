@@ -102,7 +102,9 @@ def check_size(todo: Iterable[tuple[str, int | None, Callable[[], int] | None]],
 
 def store_bytes(url: str, options: dict[str, Any], paths: list[str] | None = None) -> int:
     """Bytes of the store at ``url``, or of its elements ``paths``, from listings."""
-    fs, root = fsspec.core.url_to_fs(url, **options)
+    from sddb.remote import current_url
+
+    fs, root = fsspec.core.url_to_fs(current_url(url), **options)
     roots = [root] if paths is None else [f"{root.rstrip('/')}/{p}" for p in paths]
     return sum(size or 0 for r in roots for size, _ in listing(fs, r).values())
 
@@ -192,7 +194,9 @@ def get_files(fs: Any, root: str, files: Listing, dest: Path) -> None:
 
 def copy_store(zarr_url: str, dest: Path, options: dict[str, Any]) -> None:
     """Fill ``dest`` with the store at ``zarr_url``; files already there from the same listing are kept."""
-    fs, root = fsspec.core.url_to_fs(zarr_url, **options)
+    from sddb.remote import current_url
+
+    fs, root = fsspec.core.url_to_fs(current_url(zarr_url), **options)
     if not fs.exists(root):
         raise StoreGoneError(zarr_url)
     files = listing(fs, root)

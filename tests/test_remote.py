@@ -18,8 +18,8 @@ def test_storage_options():
 def test_proxy_url_encodes_the_bucket_slash():
     # LaminHub's proxy answers 400 "No path provided" for a plain bucket/key path
     assert (
-        proxy_url("s3://scverse-spatial-eu-central-1/.lamindb/x.zarr/zarr.json")
-        == "https://aws.eu-central-1.lamin.ai/storage/s3/scverse-spatial-eu-central-1%2F/.lamindb/x.zarr/zarr.json"
+        proxy_url("s3://other-bucket/.lamindb/x.zarr/zarr.json")
+        == "https://aws.eu-central-1.lamin.ai/storage/s3/other-bucket%2F/.lamindb/x.zarr/zarr.json"
     )
     assert proxy_url("https://example.org/a") == "https://example.org/a"
 

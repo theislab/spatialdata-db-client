@@ -11,7 +11,7 @@ from sddb._catalog_schema import CATALOG_COLUMNS, COLLECTION_COLUMNS, FEATURE_IN
 # study_id per fixture row (first len(_ROWS) used; pairs share a study for the citation tests)
 _STUDIES = ("Smith2023", "Smith2023", "Lee2022", "Lee2022", "Wong2021")
 
-_URL = "s3://scverse-spatial-eu-central-1/.lamindb/{}.zarr"
+_URL = "s3://spatialdata-db-eu-central-1/.lamindb/{}.zarr"
 
 # license id -> (url, noncommercial, redistributable); the producer derives these from the engine's
 # licenses vocab, but the client-only fixture hardcodes the few ids it uses.
@@ -75,7 +75,7 @@ def make_fixture_catalog() -> pd.DataFrame:
             "license_unknown": [r[7] is None for r in _ROWS],
             "total_counts": [float(r[8]) * 100 for r in _ROWS],
             "study_id": [_STUDIES[i] if i < len(_STUDIES) else f"Study{i}" for i in range(n)],
-            "vitessce_url": [f"s3://scverse-spatial-eu-central-1/.lamindb/{r[0]}_vitessce.json" for r in _ROWS],
+            "vitessce_url": [f"s3://spatialdata-db-eu-central-1/.lamindb/{r[0]}_vitessce.json" for r in _ROWS],
             "flag_foo": [True] * n,  # unknown extra column
             # imaging metadata (typed nulls: not populated by the fixture)
             "mpp": [None] * n,
