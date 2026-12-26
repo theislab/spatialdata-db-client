@@ -66,6 +66,7 @@ def proxy_url(url: str) -> str:
     The proxy wants the bucket followed by an encoded slash (``bucket%2F/key``); a plain ``bucket/key`` gets
     400 "No path provided".
     """
+    url = current_url(url)  # never read the old bucket, also not through the proxy
     if not url.startswith("s3://"):
         return url
     bucket, _, key = url[len("s3://") :].partition("/")
@@ -163,10 +164,12 @@ def open_sdata(
 
 def _open_group(zarr_url: str) -> zarr.Group:
     """Open a store read-only as a ``zarr.Group`` (anonymous for S3)."""
+    zarr_url = current_url(zarr_url)
     return zarr.open_group(zarr_url, mode="r", storage_options=storage_options(zarr_url) or None)
 
 
 def _open_fs(zarr_url: str) -> tuple[Any, str]:
+    zarr_url = current_url(zarr_url)
     fs, root = fsspec.core.url_to_fs(zarr_url, **storage_options(zarr_url))
     if not fs.exists(root):
         raise _fetch.StoreGoneError(zarr_url)

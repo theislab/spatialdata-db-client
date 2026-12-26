@@ -14,7 +14,7 @@ import pandas as pd
 from sddb._cache import cache_dir
 from sddb._progress import _progress, _sizes
 from sddb.dataset import Dataset, Source
-from sddb.remote import _cached_elements, _is_remote, _localize_to_cache, _open_fs
+from sddb.remote import _cached_elements, _is_remote, _localize_to_cache, _open_fs, current_url
 
 if TYPE_CHECKING:
     from anndata import AnnData
@@ -99,6 +99,9 @@ class SpatialDataCohort(Sequence[Dataset]):
         filter: dict[str, Any] | None = None,
     ) -> None:
         self._df = df.reset_index(drop=True)
+        for col in ("zarr_url", "vitessce_url"):  # a frame from a pre-move catalog names the old bucket
+            if col in self._df.columns:
+                self._df[col] = self._df[col].map(current_url).astype(self._df[col].dtype)
         self.matched: dict[str, list[str]] = matched or {}
         self._source = source or Source()
         self._filter: dict[str, Any] = filter or {}

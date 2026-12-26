@@ -56,7 +56,8 @@ def test_collection(tmp_path):
 
 def test_catalog_reads_old_bucket_urls_from_the_new_bucket(tmp_path):
     df = make_fixture_catalog()
-    assert df["zarr_url"].str.startswith("s3://scverse-spatial-eu-central-1/").all()  # fixture = a pre-move catalog
+    for col in ("zarr_url", "vitessce_url"):  # as a pre-move (catalog-2026-12-10 or older) release names them
+        df[col] = df[col].str.replace("s3://spatialdata-db-eu-central-1/", "s3://scverse-spatial-eu-central-1/")
     p = tmp_path / "catalog.parquet"
     df.to_parquet(p)
     urls = Catalog.from_file(p).to_df()["zarr_url"]
